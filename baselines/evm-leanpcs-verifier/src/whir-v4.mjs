@@ -220,7 +220,7 @@ export function foldCoset(vals,index,depth,w,alphas) {
     const next=[];
     for(let j=0;j<buf.length/2;j++) {
       const u=buf[j*2],v=buf[j*2+1], sum=add(u,v);
-      const yi=inv*fpPow(lut[j],BigInt(2**s))%P;
+      const yi=inv*fpPow(lut[j*2**s],BigInt(2**s))%P;
       next.push(add(sum,mul(alphas[s],sub(scale(sub(u,v),yi),sum))));
     }
     buf=next; inv=inv*inv%P;

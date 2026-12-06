@@ -3,7 +3,7 @@ pragma solidity ^0.8.30;
 
 /// @title LeanPcs8288VerifierV4
 /// @notice High-throughput >= 128-bit EIP-8288 + leanPCS (WHIR over KoalaBear^5) batch verifier (V4: k=3, 4 rounds).
-/// @dev Targets Challenge II-B (MCA-128 Rung 2 <= 3.0M) and II-C (Johnson-128 Rung 1 <= 6.0M & Rung 2 <= 4.5M):
+/// @dev Targets Challenge II-B (MCA-128 Rung 2 <= 3.0M) and II-C (Johnson-128 Rung 1 <= 6.0M; Rung 2 <= 3.0M is not met):
 /// 1. k=3 (size-8 cosets, 7 butterflies vs 15) across 4 folding rounds (18 -> 15 -> 12 -> 9 -> 6, finalVars=6).
 /// 2. Round-0 single-word (32 B) F_p coset leaves: zero calldatacopy, 1-word keccak256, 5-opcode SWAR8 canonicality check, 4x 2-MUL Stage-0 butterflies.
 /// 3. Rate-shifted 128-bit schedule: logDomains=[23,22,20,18] (1/32->1/128->1/256->1/512), powBits=24:

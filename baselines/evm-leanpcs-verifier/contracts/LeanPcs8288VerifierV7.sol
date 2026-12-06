@@ -404,22 +404,36 @@ contract LeanPcs8288VerifierV7 {
                 let a34 := 0
                 let endPtr := add(tableStartMem, shl(9, numBlocks))
                 if iszero(numBlocks) { leave }
-                {
-                    let f0, f1, f2, f3, f4, nextZ := k7EvalBlock(tableStartMem, z)
-                    a01 := or(f0, shl(64, f1))
-                    a2 := f2
-                    a34 := or(f3, shl(64, f4))
-                    z := nextZ
-                }
-                for { let ptr := add(tableStartMem, 512) } lt(ptr, endPtr) { ptr := add(ptr, 512) } {
-                    let f0, f1, f2, f3, f4, nextZ := k7EvalBlock(ptr, z)
-                        let b01 := or(f0, shl(64, f1))
-                        let b34 := or(f3, shl(64, f4))
-                        let p0 := mul(a01, or(b01, shl(128, f2)))
+                for { let ptr := tableStartMem } 1 { } {
+                    let b01, b2, b34
+                    {
+                        let z2 := mulmod(z, z, P)
+                        let z3 := mulmod(z2, z, P)
+                        let z4 := mulmod(z2, z2, P)
+                        let z5 := mulmod(z4, z, P)
+                        let z6 := mulmod(z4, z2, P)
+                        let z7 := mulmod(z6, z, P)
+                        let s0 := add(
+                            add(add(mul(mload(add(ptr, 448)), z7), mul(mload(add(ptr, 384)), z6)), add(mul(mload(add(ptr, 320)), z5), mul(mload(add(ptr, 256)), z4))),
+                            add(add(mul(mload(add(ptr, 192)), z3), mul(mload(add(ptr, 128)), z2)), add(mul(mload(add(ptr, 64)), z), mload(ptr)))
+                        )
+                        let s1 := add(
+                            add(add(mul(mload(add(ptr, 480)), z7), mul(mload(add(ptr, 416)), z6)), add(mul(mload(add(ptr, 352)), z5), mul(mload(add(ptr, 288)), z4))),
+                            add(add(mul(mload(add(ptr, 224)), z3), mul(mload(add(ptr, 160)), z2)), add(mul(mload(add(ptr, 96)), z), mload(add(ptr, 32))))
+                        )
+                        b01 := or(mod(and(s0, MASK85), P), shl(64, mod(and(shr(85, s0), MASK85), P)))
+                        b2 := mod(shr(170, s0), P)
+                        b34 := or(mod(and(s1, MASK128), P), shl(64, mod(shr(128, s1), P)))
+                        z := z4
+                    }
+                    switch eq(ptr, tableStartMem)
+                    case 1 { a01 := b01 a2 := b2 a34 := b34 }
+                    default {
+                        let p0 := mul(a01, or(b01, shl(128, b2)))
                         let p1 := mul(or(a01, shl(128, a2)), b34)
-                        let p2 := mul(a34, or(f2, shl(64, b34)))
+                        let p2 := mul(a34, or(b2, shl(64, b34)))
                         let p3 := mul(or(a2, shl(64, a34)), b01)
-                        let m22 := mul(a2, f2)
+                        let m22 := mul(a2, b2)
                         let wLo := add(add(p0, shl(128, p3)), shl(192, p1))
                         let wHi := add(add(p2, shr(128, p1)), shr(192, p3))
                         let c4 := add(add(and(shr(64, p1), MASK64), and(shr(128, p3), MASK64)), m22)
@@ -434,7 +448,10 @@ contract LeanPcs8288VerifierV7 {
                         let r4 := mod(sub(add(OFF5, c4), c7), P)
                         a01 := or(r0, shl(64, r1))
                         a34 := or(r3, shl(64, r4))
-                    z := nextZ
+                    }
+                    ptr := add(ptr, 512)
+                    if eq(ptr, endPtr) { break }
+                    z := mulmod(z, z, P)
                 }
                 acc := or(
                     and(a01, MASK32),
@@ -770,16 +787,20 @@ contract LeanPcs8288VerifierV7 {
                 let w0 := 0
                 let w1 := 0
                 for { let ptr := add(0x7b00, 3584) } iszero(lt(ptr, 0x7b00)) { ptr := sub(ptr, 512) } {
-                    let s0 := add(
-                        add(add(mul(w0, z8), mul(mload(add(ptr, 448)), z7)), add(mul(mload(add(ptr, 384)), z6), mul(mload(add(ptr, 320)), z5))),
-                        add(add(mul(mload(add(ptr, 256)), z4), mul(mload(add(ptr, 192)), z3)), add(mul(mload(add(ptr, 128)), z2), add(mul(mload(add(ptr, 64)), zBase), mload(ptr))))
-                    )
-                    let s1 := add(
-                        add(add(mul(w1, z8), mul(mload(add(ptr, 480)), z7)), add(mul(mload(add(ptr, 416)), z6), mul(mload(add(ptr, 352)), z5))),
-                        add(add(mul(mload(add(ptr, 288)), z4), mul(mload(add(ptr, 224)), z3)), add(mul(mload(add(ptr, 160)), z2), add(mul(mload(add(ptr, 96)), zBase), mload(add(ptr, 32)))))
-                    )
-                    w0 := or(mod(and(s0, MASK85), P), or(shl(85, mod(and(shr(85, s0), MASK85), P)), shl(170, mod(shr(170, s0), P))))
-                    w1 := or(mod(and(s1, MASK128), P), shl(128, mod(shr(128, s1), P)))
+                    {
+                        let s0 := add(
+                            add(add(mul(w0, z8), mul(mload(add(ptr, 448)), z7)), add(mul(mload(add(ptr, 384)), z6), mul(mload(add(ptr, 320)), z5))),
+                            add(add(mul(mload(add(ptr, 256)), z4), mul(mload(add(ptr, 192)), z3)), add(mul(mload(add(ptr, 128)), z2), add(mul(mload(add(ptr, 64)), zBase), mload(ptr))))
+                        )
+                        w0 := or(mod(and(s0, MASK85), P), or(shl(85, mod(and(shr(85, s0), MASK85), P)), shl(170, mod(shr(170, s0), P))))
+                    }
+                    {
+                        let s1 := add(
+                            add(add(mul(w1, z8), mul(mload(add(ptr, 480)), z7)), add(mul(mload(add(ptr, 416)), z6), mul(mload(add(ptr, 352)), z5))),
+                            add(add(mul(mload(add(ptr, 288)), z4), mul(mload(add(ptr, 224)), z3)), add(mul(mload(add(ptr, 160)), z2), add(mul(mload(add(ptr, 96)), zBase), mload(add(ptr, 32)))))
+                        )
+                        w1 := or(mod(and(s1, MASK128), P), shl(128, mod(shr(128, s1), P)))
+                    }
                 }
                 acc := or(
                     and(w0, MASK85),
@@ -1124,10 +1145,11 @@ contract LeanPcs8288VerifierV7 {
                 let g1 := mload(0x760)
                 wTotal := fp5Add(wTotal, fp5Mul(g1, evalPowKernel(0x4a0, 15, mload(0x6e0))))
                 f7Prepare(g1, 0x9c00)
-                let h := evalPowKernelBlock3(0x9000, 5, mload(add(0x1800, shl(5, sub(q0, 1)))))
-                for { let q := sub(q0, 1) } gt(q, 0) { } {
-                    q := sub(q, 1)
-                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9000, 5, mload(add(0x1800, shl(5, q)))))
+                let shiftPtr := add(0x1800, shl(5, sub(q0, 1)))
+                let h := evalPowKernelBlock3(0x9000, 5, mload(shiftPtr))
+                for { } gt(shiftPtr, 0x1800) { } {
+                    shiftPtr := sub(shiftPtr, 32)
+                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9000, 5, mload(shiftPtr)))
                 }
                 wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g1, g1), h))
             }
@@ -1138,10 +1160,11 @@ contract LeanPcs8288VerifierV7 {
                 let g2 := mload(0x780)
                 wTotal := fp5Add(wTotal, fp5Mul(g2, evalPowKernel(0x500, 12, mload(0x700))))
                 f7Prepare(g2, 0x9c00)
-                let h := evalPowKernelBlock3(0x9200, 4, mload(add(0x2000, shl(5, sub(q1, 1)))))
-                for { let q := sub(q1, 1) } gt(q, 0) { } {
-                    q := sub(q, 1)
-                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9200, 4, mload(add(0x2000, shl(5, q)))))
+                let shiftPtr := add(0x2000, shl(5, sub(q1, 1)))
+                let h := evalPowKernelBlock3(0x9200, 4, mload(shiftPtr))
+                for { } gt(shiftPtr, 0x2000) { } {
+                    shiftPtr := sub(shiftPtr, 32)
+                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9200, 4, mload(shiftPtr)))
                 }
                 wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g2, g2), h))
             }
@@ -1152,10 +1175,11 @@ contract LeanPcs8288VerifierV7 {
                 let g3 := mload(0x7a0)
                 wTotal := fp5Add(wTotal, fp5Mul(g3, evalPowKernel(0x560, 9, mload(0x720))))
                 f7Prepare(g3, 0x9c00)
-                let h := evalPowKernelBlock3(0x9400, 3, mload(add(0x2800, shl(5, sub(q2, 1)))))
-                for { let q := sub(q2, 1) } gt(q, 0) { } {
-                    q := sub(q, 1)
-                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9400, 3, mload(add(0x2800, shl(5, q)))))
+                let shiftPtr := add(0x2800, shl(5, sub(q2, 1)))
+                let h := evalPowKernelBlock3(0x9400, 3, mload(shiftPtr))
+                for { } gt(shiftPtr, 0x2800) { } {
+                    shiftPtr := sub(shiftPtr, 32)
+                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9400, 3, mload(shiftPtr)))
                 }
                 wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g3, g3), h))
             }

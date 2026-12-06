@@ -110,3 +110,28 @@ The transcript absorbs `root0` before the public batching challenge and the out-
 - II-C (Johnson, Rung 1 `<= 6,000,000`): measured `4,881,019` to `4,885,062`, met. Rung 2 (`<= 3,000,000`) is not met.
 - Soundness is the calculator in `src/soundness.mjs` (profiles `V4_MCA_128`, `V4_JOHNSON_128`); the smallest single term is the round-0 fold term, `128.94` bits.
 - Reproduce: `cd baselines/evm-leanpcs-verifier && node --test tests/leanpcs-v4.test.mjs && forge test -vv`.
+
+---
+
+## 6. `LeanPcs8288VerifierV6` (same proofs and profiles as V4)
+
+Measured with `forge test --match-contract V6Gas -vv` (`isolate = false`, solc 0.8.37 via-ir, runs 3000, osaka; total = execution gas + 16 gas per ABI calldata byte). Runtime `21,084` B, initcode `21,110` B. V6 accepts the proofs of section 5 (`artifacts/vectors-v4.json`, same transcript order) and rejects the same 16 reject cases with the same codes. Soundness is that of section 5 (`V4_MCA_128`, `V4_JOHNSON_128`: 128.17 bits).
+
+### Profile 1, `MCA-128`
+| Batch $B$ | Execution Gas (REVM) | Proof Bytes | ABI Calldata Bytes | Calldata Gas (16/B) | Total Glamsterdam Gas | Amortized Gas / Claim |
+| --- | --- | --- | --- | --- | --- | --- |
+| `1` | `1,645,020` | `37,680` | `37,860` | `605,760` | `2,250,780` | `2,250,780` |
+| `64` | `1,640,674` | `37,520` | `37,700` | `603,200` | `2,243,874` | `35,060` |
+| `64 (second depsHash)` | `1,636,306` | `37,296` | `37,476` | `599,616` | `2,235,922` | `34,936` |
+| `256` | `1,635,721` | `37,456` | `37,636` | `602,176` | `2,237,897` | `8,741` |
+
+### Profile 2, `Johnson-128`
+| Batch $B$ | Execution Gas (REVM) | Proof Bytes | ABI Calldata Bytes | Calldata Gas (16/B) | Total Glamsterdam Gas | Amortized Gas / Claim |
+| --- | --- | --- | --- | --- | --- | --- |
+| `64` | `2,896,795` | `68,592` | `68,772` | `1,100,352` | `3,997,147` | `62,455` |
+| `64 (second depsHash)` | `2,889,141` | `69,264` | `69,444` | `1,111,104` | `4,000,245` | `62,503` |
+
+- Against V4 at `B = 64`: MCA total `2,670,677` -> `2,243,874` (-426,803), Johnson total `4,881,019` -> `3,997,147`.
+- II-B (MCA, `<= 3,000,000`, Rung 2): measured `2,235,922` to `2,250,780`, met; `B* = ceil(2,250,780 / 25,000) = 91 <= 120`. Rung 3 (`<= 1,500,000`) is not met.
+- II-C (Johnson, Rung 1 `<= 6,000,000`): measured `3,997,147` to `4,000,245`, met. Rung 2 (`<= 3,000,000`) is not met.
+- Reproduce: `cd baselines/evm-leanpcs-verifier && forge test --match-contract V6Gas -vv`.

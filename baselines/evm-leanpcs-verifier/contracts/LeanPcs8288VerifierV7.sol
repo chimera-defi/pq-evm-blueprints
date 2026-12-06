@@ -210,12 +210,12 @@ contract LeanPcs8288VerifierV7 {
 
             function buildRadix16Tables(base, depth, tableMem) {
                 let numChunks := shr(2, add(depth, 3))
-                for { let c := 0 } lt(c, numChunks) { c := add(c, 1) } {
+                let step := base
+                for { let c := numChunks } gt(c, 0) {} {
+                    c := sub(c, 1)
                     let rem := sub(depth, shl(2, c))
                     let width := 4
                     if lt(rem, 4) { width := rem }
-                    let shift := sub(rem, width)
-                    let step := fpPow2Exp(base, shift)
                     let sz := shl(width, 1)
                     let chunkPtr := add(tableMem, shl(9, c))
                     let cur := 1
@@ -261,6 +261,7 @@ contract LeanPcs8288VerifierV7 {
                             cur := mulmod(cur, step, P)
                         }
                     }
+                    if gt(c, 0) { step := fpPow2Exp(step, width) }
                 }
             }
 
@@ -568,7 +569,8 @@ contract LeanPcs8288VerifierV7 {
                     mstore8(0x20, 0x00)
                     nextSt := keccak256(0x00, 33)
                     for { let slot := 0 } and(lt(slot, 8), lt(found, count)) { slot := add(slot, 1) } {
-                        let cand := and(shr(shl(5, slot), h), mask)
+                        let cand := and(h, mask)
+                        h := shr(32, h)
                         let end := add(0x1000, shl(5, found))
                         let lo := 0x1000
                         let hi := end
@@ -603,11 +605,10 @@ contract LeanPcs8288VerifierV7 {
                     for {} lt(p, activeEnd) {} {
                         let idx := mload(p)
                         let parent := shr(1, idx)
+                        mstore(outP, parent)
                         switch eq(shr(1, mload(add(p, 32))), parent)
                         case 1 {
-                            mstore(outP, parent)
                             mstore(add(outP, 0x800), keccak256(add(p, 0x800), 0x40))
-                            outP := add(outP, 32)
                             p := add(p, 64)
                         }
                         default {
@@ -615,11 +616,10 @@ contract LeanPcs8288VerifierV7 {
                             mstore(side, mload(add(p, 0x800)))
                             calldatacopy(xor(side, 32), sibPtr, 32)
                             sibPtr := add(sibPtr, 32)
-                            mstore(outP, parent)
                             mstore(add(outP, 0x800), keccak256(0x00, 0x40))
-                            outP := add(outP, 32)
                             p := add(p, 32)
                         }
+                        outP := add(outP, 32)
                     }
                     activeEnd := outP
                 }

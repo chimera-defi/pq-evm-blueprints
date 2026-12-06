@@ -350,12 +350,12 @@ contract LeanPcs8288VerifierV7 {
                 mstore(add(dst, 32), or(and(shr(96, w), MASK32), shl(128, shr(128, w))))
             }
 
-            // Build 8-coeff 2W table for (1+a0*(z-1))*(1+a1*(z^2-1))*(1+a2*(z^4-1)) in ONLY 6 Fp5 muls!
+            // Build 8-coeff 2W table for (1+a0*(z-1))*(1+a1*(z^2-1))*(1+a2*(z^4-1)) in 4 Fp5 muls.
             function buildBlock3Table(a0, a1, a2, dst) {
                 let d0 := fp5Sub(1, a0)
-                let e10 := fp5Mul(d0, a1)
-                let e00 := fp5Sub(d0, e10)
                 let e11 := fp5Mul(a0, a1)
+                let e10 := fp5Sub(a1, e11)
+                let e00 := fp5Sub(d0, e10)
                 let e01 := fp5Sub(a0, e11)
                 let c4 := fp5Mul(e00, a2)
                 store2W(dst, fp5Sub(e00, c4))
@@ -363,10 +363,11 @@ contract LeanPcs8288VerifierV7 {
                 let c5 := fp5Mul(e01, a2)
                 store2W(add(dst, 64), fp5Sub(e01, c5))
                 store2W(add(dst, 320), c5)
-                let c6 := fp5Mul(e10, a2)
+                let c7 := fp5Mul(e11, a2)
+                // e00+e01+e10+e11=1, so c4+c5+c6+c7=a2.
+                let c6 := fp5Sub(a2, fp5Add(fp5Add(c4, c5), c7))
                 store2W(add(dst, 128), fp5Sub(e10, c6))
                 store2W(add(dst, 384), c6)
-                let c7 := fp5Mul(e11, a2)
                 store2W(add(dst, 192), fp5Sub(e11, c7))
                 store2W(add(dst, 448), c7)
             }
@@ -851,7 +852,7 @@ contract LeanPcs8288VerifierV7 {
                 let z8 := mulmod(z4, z4, P)
                 let w0 := 0
                 let w1 := 0
-                for { let ptr := add(0x7b00, 3584) } iszero(lt(ptr, 0x7b00)) { ptr := sub(ptr, 512) } {
+                for { let ptr := add(0x7b00, 3584) } gt(ptr, 0x7b00) { ptr := sub(ptr, 512) } {
                     {
                         let s0 := add(
                             add(add(mul(w0, z8), mul(mload(add(ptr, 448)), z7)), add(mul(mload(add(ptr, 384)), z6), mul(mload(add(ptr, 320)), z5))),
@@ -867,12 +868,20 @@ contract LeanPcs8288VerifierV7 {
                         w1 := or(mod(and(s1, MASK128), P), shl(128, mod(shr(128, s1), P)))
                     }
                 }
-                acc := or(
-                    and(w0, MASK85),
-                    or(shl(32, and(shr(85, w0), MASK85)),
-                    or(shl(64, shr(170, w0)),
-                    or(shl(96, and(w1, MASK128)), shl(128, shr(128, w1)))))
+                // Emit the last block directly in canonical 32-bit lanes.
+                let ptr := 0x7b00
+                let s0 := add(
+                    add(add(mul(w0, z8), mul(mload(add(ptr, 448)), z7)), add(mul(mload(add(ptr, 384)), z6), mul(mload(add(ptr, 320)), z5))),
+                    add(add(mul(mload(add(ptr, 256)), z4), mul(mload(add(ptr, 192)), z3)), add(mul(mload(add(ptr, 128)), z2), add(mul(mload(add(ptr, 64)), zBase), mload(ptr))))
                 )
+                let s1 := add(
+                    add(add(mul(w1, z8), mul(mload(add(ptr, 480)), z7)), add(mul(mload(add(ptr, 416)), z6), mul(mload(add(ptr, 352)), z5))),
+                    add(add(mul(mload(add(ptr, 288)), z4), mul(mload(add(ptr, 224)), z3)), add(mul(mload(add(ptr, 160)), z2), add(mul(mload(add(ptr, 96)), zBase), mload(add(ptr, 32)))))
+                )
+                acc := or(mod(and(s0, MASK85), P),
+                    or(shl(32, mod(and(shr(85, s0), MASK85), P)),
+                    or(shl(64, mod(shr(170, s0), P)),
+                    or(shl(96, mod(and(s1, MASK128), P)), shl(128, mod(shr(128, s1), P))))))
             }
 
             function fail(code) {
@@ -976,7 +985,7 @@ contract LeanPcs8288VerifierV7 {
                     mstore(add(alphaBase, shl(5, s)), alpha)
                     let pOff := add(0x6400, mul(s, 0xa0))
                     f7Prepare(alpha, pOff)
-                    mstore(0x840, fp5Add(c0, fp5Mul(alpha, fp5Add(c1, fp5Mul(alpha, c2)))))
+                    mstore(0x840, fp5Add(c0, kb7MulFixed(pOff, fp5Add(c1, kb7MulFixed(pOff, c2)))))
                 }
 
                 if lt(r, 3) {
@@ -1116,14 +1125,16 @@ contract LeanPcs8288VerifierV7 {
                     gammaNext, st := squeezeFp5(st)
                     mstore(0x860, st)
                     mstore(add(0x740, shl(5, add(r, 1))), gammaNext)
-                    let clm := fp5Add(mload(0x840), fp5Mul(gammaNext, mload(0x880)))
                     f7Prepare(gammaNext, 0x9c00)
-                    let h := mload(add(0x4c00, shl(5, sub(numQ, 1))))
-                    for { let q := sub(numQ, 1) } gt(q, 0) { } {
-                        q := sub(q, 1)
-                        h := fp5Add(kb7MulFixed(0x9c00, h), mload(add(0x4c00, shl(5, q))))
+                    let hPtr := add(0x4c00, shl(5, sub(numQ, 1)))
+                    let h := mload(hPtr)
+                    for { } gt(hPtr, 0x4c00) { } {
+                        hPtr := sub(hPtr, 32)
+                        h := fp5Add(kb7MulFixed(0x9c00, h), mload(hPtr))
                     }
-                    clm := fp5Add(clm, fp5Mul(fp5Scale(fp5Mul(gammaNext, gammaNext), INV_8), h))
+                    // gamma*y + gamma^2*h/8 = gamma*(y + gamma*(h/8)).
+                    let clm := fp5Add(mload(0x840), kb7MulFixed(0x9c00,
+                        fp5Add(mload(0x880), kb7MulFixed(0x9c00, fp5Scale(h, INV_8)))))
                     mstore(0x840, clm)
                     mstore(0x820, mload(0x8a0))
                 }
@@ -1169,13 +1180,14 @@ contract LeanPcs8288VerifierV7 {
                     half := shr(1, half)
                     let a := mload(add(alphaFinalBase, shl(5, s)))
                     f7Prepare(a, 0x6400)
-                    for { let m := 0 } lt(m, half) { m := add(m, 1) } {
-                        let f0 := mload(add(0x5600, shl(6, m)))
-                        let f1 := mload(add(0x5600, add(shl(6, m), 32)))
+                    let endPtr := add(0x5600, shl(6, half))
+                    for { let ptr := 0x5600 } lt(ptr, endPtr) { ptr := add(ptr, 64) } {
+                        let f0 := mload(ptr)
+                        let f1 := mload(add(ptr, 32))
                         let diff := fp5Sub(f1, f0)
                         let packed := f7Mul(0x6400, f7Pack(diff))
                         let prod := or(mod(and(packed, 0x7ffffffffffff), P), or(shl(32, mod(and(shr(51, packed), 0x7ffffffffffff), P)), or(shl(64, mod(and(shr(102, packed), 0x7ffffffffffff), P)), or(shl(96, mod(and(shr(153, packed), 0x7ffffffffffff), P)), shl(128, mod(shr(204, packed), P))))))
-                        mstore(add(0x5600, shl(5, m)), fp5Add(f0, prod))
+                        mstore(add(0x2b00, shr(1, ptr)), fp5Add(f0, prod))
                     }
                 }
             }

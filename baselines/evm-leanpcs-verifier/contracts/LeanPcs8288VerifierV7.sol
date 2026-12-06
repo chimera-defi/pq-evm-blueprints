@@ -882,19 +882,19 @@ contract LeanPcs8288VerifierV7 {
                 revert(0x00, 4)
             }
 
-            // ====== Profile Setup (mu0=18, k=3, 4 rounds, finalVars=6, powBits=24, logDomains=[23,22,20,18]) ======
+            // ====== Profile Setup (mu0=18, k=3, 4 rounds, finalVars=6, powBits=30, logDomains=[23,22,20,18]) ======
             switch profileId
             case 1 {
-                mstore(0xaa0, 22)
-                mstore(0xac0, 16)
-                mstore(0xae0, 14)
-                mstore(0xb00, 13)
+                mstore(0xaa0, 21)
+                mstore(0xac0, 15)
+                mstore(0xae0, 13)
+                mstore(0xb00, 12)
             }
             default {
-                mstore(0xaa0, 44)
-                mstore(0xac0, 32)
-                mstore(0xae0, 28)
-                mstore(0xb00, 25)
+                mstore(0xaa0, 41)
+                mstore(0xac0, 30)
+                mstore(0xae0, 26)
+                mstore(0xb00, 23)
             }
 
             // ====== Main Verification Entry ======
@@ -910,7 +910,7 @@ contract LeanPcs8288VerifierV7 {
             mstore(0x8e0, mod(keccak256(0x80, 45), P))
 
             // 2. Init Transcript ("leanPCS-WHIR-KoalaBear5-v4" || uint8(profileId) || depsHash || uint32BE(claimCount))
-            mstore(0x80, 0x6c65616e5043532d574849522d4b6f616c6142656172352d7634000000000000)
+            mstore(0x80, 0x6c65616e5043532d574849522d4b6f616c6142656172352d7637000000000000)
             mstore8(add(0x80, 26), profileId)
             mstore(add(0x80, 27), depsHash)
             mstore(add(0x80, 59), shl(224, claimCount))
@@ -1030,7 +1030,7 @@ contract LeanPcs8288VerifierV7 {
                     cdPtr := add(cdPtr, 1280)
                 }
 
-                // PoW check (24 bits => top 24 bits zero => shr(232, st) == 0)
+                // PoW check (30 bits => top 30 bits zero => shr(226, st) == 0)
                 {
                     if gt(add(cdPtr, 8), mload(0x7e0)) { fail(0x8288000a) }
                     let powWord := calldataload(cdPtr)
@@ -1038,7 +1038,7 @@ contract LeanPcs8288VerifierV7 {
                     mstore(0x00, mload(0x860))
                     mstore(0x20, powWord)
                     let st := keccak256(0x00, 40)
-                    if shr(232, st) { fail(0x8288000b) }
+                    if shr(226, st) { fail(0x8288000b) }
                     mstore(0x860, st)
                 }
 

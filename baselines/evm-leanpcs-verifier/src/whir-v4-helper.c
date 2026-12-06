@@ -62,26 +62,37 @@ static void grind(const char *state, unsigned bits) {
   if (strlen(state)!=64 || bits>32) die("Expected state hex and powBits <= 32");
   unsigned char prefix[32];
   for (int i=0;i<32;i++) prefix[i]=nybble(state[2*i])*16+nybble(state[2*i+1]);
-  atomic_int found=0;
-  uint64_t winner=0;
-  #pragma omp parallel if(bits >= 30)
-  {
-    unsigned char msg[40],h[32];
-    memcpy(msg,prefix,32);
-    uint64_t stride=(uint64_t)omp_get_num_threads();
-    for (uint64_t nonce=(uint64_t)omp_get_thread_num(); !atomic_load_explicit(&found,memory_order_relaxed); nonce+=stride) {
-      for (int i=0;i<8;i++) msg[32+i]=(unsigned char)(nonce>>((7-i)*8));
-      keccak(msg,40,h);
-      uint32_t top=((uint32_t)h[0]<<24)|((uint32_t)h[1]<<16)|((uint32_t)h[2]<<8)|h[3];
-      if (!bits || (top>>(32-bits))==0) {
-        #pragma omp critical
-        { if (!atomic_load(&found)) { winner=nonce; atomic_store(&found,1); } }
-        break;
+  const uint64_t blockSize = 1ULL << 20;
+  uint64_t winner = UINT64_MAX;
+  for (uint64_t base = 0;;) {
+    uint64_t count = UINT64_MAX - base < blockSize - 1
+      ? UINT64_MAX - base + 1 : blockSize;
+    atomic_uint_fast64_t best = UINT64_MAX;
+    atomic_int found = 0;
+    #pragma omp parallel
+    {
+      unsigned char msg[40], h[32];
+      memcpy(msg, prefix, 32);
+      #pragma omp for schedule(static)
+      for (uint64_t offset = 0; offset < count; offset++) {
+        uint64_t nonce = base + offset;
+        if (nonce > atomic_load_explicit(&best, memory_order_relaxed)) continue;
+        for (int i=0;i<8;i++) msg[32+i]=(unsigned char)(nonce>>((7-i)*8));
+        keccak(msg,40,h);
+        uint32_t top=((uint32_t)h[0]<<24)|((uint32_t)h[1]<<16)|((uint32_t)h[2]<<8)|h[3];
+        if (!bits || (top>>(32-bits))==0) {
+          atomic_store_explicit(&found, 1, memory_order_relaxed);
+          uint_fast64_t old = atomic_load_explicit(&best, memory_order_relaxed);
+          while (nonce < old && !atomic_compare_exchange_weak_explicit(
+              &best, &old, nonce, memory_order_relaxed, memory_order_relaxed)) {}
+        }
       }
-      if (UINT64_MAX-nonce<stride) break;
     }
+    winner = atomic_load(&best);
+    if (atomic_load(&found)) break;
+    if (count < blockSize || UINT64_MAX - base < blockSize) die("Nonce space exhausted");
+    base += blockSize;
   }
-  if (!atomic_load(&found)) die("Nonce space exhausted");
   printf("%016llx\n",(unsigned long long)winner);
 }
 #define PRIME 2130706433ULL

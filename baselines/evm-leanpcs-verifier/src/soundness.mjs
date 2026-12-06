@@ -208,6 +208,18 @@ export const PROFILES = {
     powBits: 24,
     finalVars: 6,
   },
+  V7_MCA_128: {
+    id: 1,
+    name: 'V7 MCA-128 (mu0=18, k=3, rate 1/32->1/128->1/256->1/512, pow=30)',
+    mu0: 18, kFold: 3, logDomains: [23, 22, 20, 18],
+    queries: [21, 15, 13, 12], powBits: 30, finalVars: 6,
+  },
+  V7_JOHNSON_128: {
+    id: 2,
+    name: 'V7 Johnson-128 (mu0=18, k=3, rate 1/32->1/128->1/256->1/512, pow=30)',
+    mu0: 18, kFold: 3, logDomains: [23, 22, 20, 18],
+    queries: [41, 30, 26, 23], powBits: 30, finalVars: 6,
+  },
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {

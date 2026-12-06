@@ -58,9 +58,11 @@ export function sample(h) {
   const v=BigInt(hex(h)), mask=(1n<<50n)-1n;
   return Array.from({length:5},(_,i)=>(v>>BigInt(50*i)&mask)%P);
 }
+let variant = 'v4';
+export function setVariant(v) { if (!['v4','v7'].includes(v)) throw Error('InvalidVariant'); variant=v; }
 function params(profileId) {
  if (![1,2].includes(profileId)) throw Error('InvalidProfile');
- return {queries:profileId===1?[22,16,14,13]:[44,32,28,25],logDomains:[23,22,20,18],finalVars:6,powBits:[24,24,24,24]};
+ return {queries:variant==='v7' ? (profileId===1?[21,15,13,12]:[41,30,26,23]) : (profileId===1?[22,16,14,13]:[44,32,28,25]),logDomains:[23,22,20,18],finalVars:6,powBits:Array(4).fill(variant==='v7'?30:24)};
 }
 export function statement(profileId, depsHash, claimCount) {
   if (!Number.isInteger(claimCount)||claimCount<=0||claimCount>0xffffffff ||
@@ -68,7 +70,7 @@ export function statement(profileId, depsHash, claimCount) {
   const h=unhex(depsHash), n=uint(claimCount,4);
   const a=[BigInt(hex(keccak(Buffer.from('8288-pub0'),h,n)))%P,0n,0n,0n,0n];
   const b=[BigInt(hex(keccak(Buffer.from('8288-pub1'),h,n)))%P,0n,0n,0n,0n];
-  return {a,b,transcript:new Transcript(keccak(Buffer.from('leanPCS-WHIR-KoalaBear5-v4'),uint(profileId,1),h,n))};
+  return {a,b,transcript:new Transcript(keccak(Buffer.from(`leanPCS-WHIR-KoalaBear5-${variant}`),uint(profileId,1),h,n))};
 }
 export class Transcript {
   constructor(state) { this.state=state; }
@@ -346,9 +348,9 @@ function layout(v) {
  for(let r=0;r<4;r++) { const sums=pos; pos+=180; const next=pos; pos+=r<3?52:1280; const pow=pos; pos+=8; const leaves=pos; pos+=q[r]*(r===0?32:160); const mp=pos; pos+=2+32*b.readUInt16BE(pos); rounds.push({sums,next,pow,leaves,mp}); }
  return {rounds,final:pos};
 }
-function suite() {
+export function suite() {
  const h1=hex(keccak(Buffer.from('v4-vector-1'))),h2=hex(keccak(Buffer.from('v4-vector-2')));
- const out={schema:'leanpcs-vectors-v4',mca128:{},johnson128:{},rejectCases:[]};
+ const out={schema:`leanpcs-vectors-${variant}`,mca128:{},johnson128:{},rejectCases:[]};
  for(const [name,id,key,h,n] of [['mca128',1,'64',h1,64],['mca128',1,'64-2',h2,64],['mca128',1,'1',h1,1],['mca128',1,'256',h1,256],['johnson128',2,'64',h1,64],['johnson128',2,'64-2',h2,64]]) {
   const t=performance.now(),v=prove(id,h,n); out[name][key]=v; console.log(`PROVE ${name}.${key} bytes=${v.whirProofBytes} seconds=${((performance.now()-t)/1000).toFixed(3)}`);
  }
@@ -358,6 +360,6 @@ function suite() {
  make('different depsHash',()=>h2); make('round 0 sumcheck coefficient',bit(R[0].sums+19)); make('final sumcheck coefficient',bit(l.final+19)); make('yOod0',bit(51)); make('later yOod',bit(R[0].next+51));
  make('noncanonical field',x=>{x.writeUInt32BE(Number(P),R[0].sums+16);}); make('round 0 nonce',bit(R[0].pow+7)); make('round 0 leaf bit',bit(R[0].leaves+3)); make('round 0 leaf noncanonical',x=>{x.writeUInt32BE(Number(P),R[0].leaves);}); make('round 2 leaf bit',bit(R[2].leaves+19)); make('merkle sibling',bit(R[0].mp+2)); make('sibling count increased',x=>{x.writeUInt16BE(x.readUInt16BE(R[0].mp)+1,R[0].mp);}); make('final coefficient',bit(R[3].next+19)); make('truncated',x=>x.subarray(0,x.length-1)); make('extra byte',x=>Buffer.concat([x,Buffer.from([0])]));
  const forgedStart=performance.now(),bad=proveInternal(1,h1,64,true); console.log(`PROVE wrong-polynomial bytes=${bad.whirProofBytes} seconds=${((performance.now()-forgedStart)/1000).toFixed(3)}`); const check=replay(1,h1,64,bad.whirProofHex); if(check.code!=='0x82880006') throw Error('unexpected forged polynomial code'); out.rejectCases.push({name:'honest different polynomial',profileId:1,depsHash:h1,claimCount:64,whirProofHex:bad.whirProofHex,expectedCode:check.code});
- fs.writeFileSync(new URL('../artifacts/vectors-v4.json',import.meta.url),JSON.stringify(out,null,2)+'\n');
+ fs.writeFileSync(new URL(`../artifacts/vectors-${variant}.json`,import.meta.url),JSON.stringify(out,null,2)+'\n');
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href && process.argv[2]==='--suite') suite();

@@ -83,3 +83,30 @@
   - **Limitation:** with the current witness layout the table (hence `root0`) depends on the batch claims, so one immutable root pins one batch. Production deployments must pin a circuit/AIR-level commitment that constrains the table.
 - **#53 (JspIIV) — payout front-running:** the recipient (`feeRecipient`, or `msg.sender` when zero) is resolved before encoding and bound into `preimageHash = keccak256(merkleRoot ‖ nf0 ‖ nf1 ‖ cm0 ‖ cm1 ‖ feeValue ‖ recipient)`; `DepClaim96` remains 96 bytes. Regressions: redirected `feeRecipient` / foreign `msg.sender` revert `ClaimNotApproved()`.
 - **#47 (sh4den) / #58 (JspIIV) — Lean spec:** `W3B_MaliciousBuilder8288Sound` now uses `pre suf` binders, `DepClaim96.wf`, 96-byte alignment and an explicit Keccak-collision conclusion; `W3B_VerifierBytecodeRefinement` binds `s0.calldata = encodeCall ...`, is parameterized by `specVerify`, and requires profile `>= 1` and `root0` in `0x828b` on success; `W3B_PqPrivacyPoolConservation` is stated over `validSpendStep` / `SpendTrace`.
+
+---
+
+## 5. `LeanPcs8288VerifierV4` (k = 3, four rounds, 24-bit grinding per round)
+
+Measured with `forge test -vv` (`isolate = false`, solc 0.8.37 via-ir, runs 3000, osaka; total = execution gas + 16 gas per ABI calldata byte). Runtime `18,185` B, initcode `18,211` B. Domains `2^23, 2^22, 2^20, 2^18`; queries `[22,16,14,13]` (profile 1, 65 queries) and `[44,32,28,25]` (profile 2, 129 queries); `profileId = 0` reverts `InvalidProfile()`. Vectors: `artifacts/vectors-v4.json` (6 accepted proofs, 16 reject cases); prover and replay: `src/whir-v4.mjs`.
+The transcript absorbs `root0` before the public batching challenge and the out-of-domain value `yOod0` before the first folding-batch challenge.
+
+### Profile 1, `MCA-128` (`verify8288BatchProfile(..., 1, ...)`, 128.17 bits by `node src/soundness.mjs`)
+| Batch $B$ | Execution Gas (REVM) | Proof Bytes | ABI Calldata Bytes | Calldata Gas (16/B) | Total Glamsterdam Gas | Amortized Gas / Claim |
+| --- | --- | --- | --- | --- | --- | --- |
+| `1` | `2,072,036` | `37,680` | `37,860` | `605,760` | `2,677,796` | `2,677,796` |
+| `64` | `2,067,477` | `37,520` | `37,700` | `603,200` | `2,670,677` | `41,729` |
+| `64 (second depsHash)` | `2,062,746` | `37,296` | `37,476` | `599,616` | `2,662,362` | `41,599` |
+| `256` | `2,062,410` | `37,456` | `37,636` | `602,176` | `2,664,586` | `10,408` |
+
+### Profile 2, `Johnson-128` (`verify8288BatchProfile(..., 2, ...)`, 128.17 bits by `node src/soundness.mjs`)
+| Batch $B$ | Execution Gas (REVM) | Proof Bytes | ABI Calldata Bytes | Calldata Gas (16/B) | Total Glamsterdam Gas | Amortized Gas / Claim |
+| --- | --- | --- | --- | --- | --- | --- |
+| `64` | `3,780,667` | `68,592` | `68,772` | `1,100,352` | `4,881,019` | `76,265` |
+| `64 (second depsHash)` | `3,773,958` | `69,264` | `69,444` | `1,111,104` | `4,885,062` | `76,329` |
+
+- Against the `LeanPcs8288Verifier` tables above (`B = 64`): MCA total `6,640,607` -> `2,670,677`; Johnson total `10,731,485` -> `4,881,019`.
+- II-B (MCA, `<= 3,000,000`, Rung 2): measured `2,662,362` to `2,677,796` at `B = 1..256`, so the rung is met; `B* = ceil(2,677,796 / 25,000) = 108 <= 120`. Rung 3 (`<= 1,500,000`) is not met.
+- II-C (Johnson, Rung 1 `<= 6,000,000`): measured `4,881,019` to `4,885,062`, met. Rung 2 (`<= 3,000,000`) is not met.
+- Soundness is the calculator in `src/soundness.mjs` (profiles `V4_MCA_128`, `V4_JOHNSON_128`); the smallest single term is the round-0 fold term, `128.94` bits.
+- Reproduce: `cd baselines/evm-leanpcs-verifier && node --test tests/leanpcs-v4.test.mjs && forge test -vv`.

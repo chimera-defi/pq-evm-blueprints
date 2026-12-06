@@ -156,7 +156,7 @@ Order of the transcript, section 6: `root0` -> `gPub` -> `zOod0` -> absorb `yOod
 
 ### Measured with the transcription (`forge test --match-contract V6Gas -vv`, same toolchain as section 6)
 
-The vectors were regenerated with `src/whir-v4.mjs` changed to the transcription's order (scratch copy; not committed). Runtime `21,082` B. The transcription accepts them and rejects the 16 reject cases with the same codes; section 6's `V4Gas` contract rejects them, as it should.
+The vectors were regenerated with `src/whir-v4.mjs` changed to the transcription's order (scratch copy; not committed). Runtime `21,082` B. The transcription accepts them and rejects the 16 reject cases with the same codes; the merged section 6 contract (`V6Gas`) and `V4Gas` reject them with `0x82880006` (the two orders are not interchangeable).
 
 | Profile | $B$ | Execution Gas | Proof Bytes | Total Glamsterdam Gas |
 | --- | --- | --- | --- | --- |
@@ -167,7 +167,7 @@ The vectors were regenerated with `src/whir-v4.mjs` changed to the transcription
 | `Johnson-128` | `64` | `2,871,179` | `68,784` | `3,974,603` |
 | `Johnson-128` | `64 (second depsHash)` | `2,882,921` | `68,496` | `3,981,737` |
 
-- The two orders cost the same within the spread between `depsHash` values: section 6 `B = 64` is `2,243,874` (MCA) and `3,997,147` (Johnson), the transcription `2,250,117` and `3,974,603`. Proof size changes with the sampled queries, not with the verifier.
+- At `B = 64` (first `depsHash`) the transcription measures `2,250,117` (MCA) and `3,974,603` (Johnson) against section 6's `2,243,874` (+6,243) and `3,997,147` (-22,544). The order changes which queries are sampled, so proof bytes and execution gas differ between the two (Johnson execution `2,871,179` against `2,896,795`); the runtime differs by 2 B (`21,082` against `21,084`).
 - Neon's handoff claims `2,218,702` (MCA) and `3,957,424` (Johnson) with vectors of `36,688` B and `67,184` B. Not reproduced: this prover gives `37,296` to `37,648` B and `68,496` to `68,784` B for the same verifier code. The difference is in the proofs, not the contract.
-- Soundness: `node src/soundness.mjs` prints `128.21` (SZ, MCA) and `128.17` (Johnson) total bits for both profiles; the parameters are unchanged by the order.
+- Soundness: `node src/soundness.mjs` prints, for `V4 MCA-128`, SZ `128.21` and MCA `128.17` total bits, and for `V4 Johnson-128`, SZ `128.21`, MCA `128.21` and Johnson `128.17`; the parameters are unchanged by the order.
 - Rung check unchanged from section 6: II-B Rung 2 (`<= 3,000,000`) met; II-C Rung 1 (`<= 6,000,000`) met, Rung 2 (`<= 3,000,000`) not met.

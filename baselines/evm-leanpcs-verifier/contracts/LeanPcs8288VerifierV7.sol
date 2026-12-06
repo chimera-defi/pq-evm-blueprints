@@ -746,12 +746,22 @@ contract LeanPcs8288VerifierV7 {
                 foldedVal8 := foldButterfly2WToSwar(g0a, g0b, g1a, g1b, mulmod(invX2, invX2, P), 0x6540)
             }
 
+            function kb7MulFixed(ptr, x) -> r {
+                let m := f7Mul(ptr, f7Pack(x))
+                r := or(mod(and(m, 0x7ffffffffffff), P), or(shl(32, mod(and(shr(51, m), 0x7ffffffffffff), P)), or(shl(64, mod(and(shr(102, m), 0x7ffffffffffff), P)), or(shl(96, mod(and(shr(153, m), 0x7ffffffffffff), P)), shl(128, mod(shr(204, m), P))))))
+            }
+
             function evalPowKernel(alphaStartMem, count, z) -> acc {
                 acc := 1
                 let zPow := z
                 for { let i := 0 } lt(i, count) { i := add(i, 1) } {
-                    let a := mload(add(alphaStartMem, shl(5, i)))
-                    let factor := fp5Add(1, fp5Mul(a, fp5Sub(zPow, 1)))
+                    let alphaPtr := add(alphaStartMem, shl(5, i))
+                    let prepared := add(0x9c40, shl(1, sub(alphaPtr, 0x4a0)))
+                    if lt(alphaPtr, 0x4a0) {
+                        f7Prepare(mload(alphaPtr), 0x9c00)
+                        prepared := 0x9c00
+                    }
+                    let factor := fp5Add(1, kb7MulFixed(prepared, fp5Sub(zPow, 1)))
                     switch i
                     case 0 { acc := factor }
                     default { acc := fp5Mul(acc, factor) }
@@ -1035,10 +1045,11 @@ contract LeanPcs8288VerifierV7 {
                     mstore(0x860, st)
                     mstore(add(0x740, shl(5, add(r, 1))), gammaNext)
                     let clm := fp5Add(mload(0x840), fp5Mul(gammaNext, mload(0x880)))
+                    f7Prepare(gammaNext, 0x9c00)
                     let h := mload(add(0x4c00, shl(5, sub(numQ, 1))))
                     for { let q := sub(numQ, 1) } gt(q, 0) { } {
                         q := sub(q, 1)
-                        h := fp5Add(fp5Mul(h, gammaNext), mload(add(0x4c00, shl(5, q))))
+                        h := fp5Add(kb7MulFixed(0x9c00, h), mload(add(0x4c00, shl(5, q))))
                     }
                     clm := fp5Add(clm, fp5Mul(fp5Scale(fp5Mul(gammaNext, gammaNext), INV_8), h))
                     mstore(0x840, clm)
@@ -1112,6 +1123,10 @@ contract LeanPcs8288VerifierV7 {
                 wTotal := fp5Mul(wTotal, fp5Sub(1, mload(add(0x440, shl(5, i)))))
             }
 
+            for { let i := 3 } lt(i, 18) { i := add(i, 1) } {
+                f7Prepare(mload(add(0x440, shl(5, i))), add(0x9c40, shl(6, sub(i, 3))))
+            }
+
             // OOD0 (all 18 alphas)
             wTotal := fp5Add(wTotal, fp5Mul(mload(0x740), evalPowKernel(0x440, 18, mload(0x6c0))))
 
@@ -1120,10 +1135,11 @@ contract LeanPcs8288VerifierV7 {
                 let q0 := mload(0xaa0)
                 let g1 := mload(0x760)
                 wTotal := fp5Add(wTotal, fp5Mul(g1, evalPowKernel(0x4a0, 15, mload(0x6e0))))
+                f7Prepare(g1, 0x9c00)
                 let h := evalPowKernelBlock3(0x9000, 5, mload(add(0x1800, shl(5, sub(q0, 1)))))
                 for { let q := sub(q0, 1) } gt(q, 0) { } {
                     q := sub(q, 1)
-                    h := fp5Add(fp5Mul(h, g1), evalPowKernelBlock3(0x9000, 5, mload(add(0x1800, shl(5, q)))))
+                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9000, 5, mload(add(0x1800, shl(5, q)))))
                 }
                 wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g1, g1), h))
             }
@@ -1133,10 +1149,11 @@ contract LeanPcs8288VerifierV7 {
                 let q1 := mload(0xac0)
                 let g2 := mload(0x780)
                 wTotal := fp5Add(wTotal, fp5Mul(g2, evalPowKernel(0x500, 12, mload(0x700))))
+                f7Prepare(g2, 0x9c00)
                 let h := evalPowKernelBlock3(0x9200, 4, mload(add(0x2000, shl(5, sub(q1, 1)))))
                 for { let q := sub(q1, 1) } gt(q, 0) { } {
                     q := sub(q, 1)
-                    h := fp5Add(fp5Mul(h, g2), evalPowKernelBlock3(0x9200, 4, mload(add(0x2000, shl(5, q)))))
+                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9200, 4, mload(add(0x2000, shl(5, q)))))
                 }
                 wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g2, g2), h))
             }
@@ -1146,10 +1163,11 @@ contract LeanPcs8288VerifierV7 {
                 let q2 := mload(0xae0)
                 let g3 := mload(0x7a0)
                 wTotal := fp5Add(wTotal, fp5Mul(g3, evalPowKernel(0x560, 9, mload(0x720))))
+                f7Prepare(g3, 0x9c00)
                 let h := evalPowKernelBlock3(0x9400, 3, mload(add(0x2800, shl(5, sub(q2, 1)))))
                 for { let q := sub(q2, 1) } gt(q, 0) { } {
                     q := sub(q, 1)
-                    h := fp5Add(fp5Mul(h, g3), evalPowKernelBlock3(0x9400, 3, mload(add(0x2800, shl(5, q)))))
+                    h := fp5Add(kb7MulFixed(0x9c00, h), evalPowKernelBlock3(0x9400, 3, mload(add(0x2800, shl(5, q)))))
                 }
                 wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g3, g3), h))
             }

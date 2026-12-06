@@ -585,7 +585,6 @@ contract LeanPcs8288VerifierV7 {
             function squeezeIndicesSorted(st, count, mask) -> nextSt {
                 nextSt := st
                 let found := 0
-                let bloom := 0
                 for {} lt(found, count) {} {
                     mstore(0x00, nextSt)
                     mstore8(0x20, 0x02)
@@ -594,26 +593,18 @@ contract LeanPcs8288VerifierV7 {
                     nextSt := keccak256(0x00, 33)
                     for { let slot := 0 } and(lt(slot, 8), lt(found, count)) { slot := add(slot, 1) } {
                         let cand := and(shr(shl(5, slot), h), mask)
-                        let bit := shl(and(cand, 0xff), 1)
-                        let dup := 0
-                        if and(bloom, bit) {
-                            for { let k := 0 } lt(k, found) { k := add(k, 1) } {
-                                if eq(mload(add(0x1000, shl(5, k))), cand) {
-                                    dup := 1
-                                    break
-                                }
-                            }
+                        let end := add(0x1000, shl(5, found))
+                        let lo := 0x1000
+                        let hi := end
+                        for {} lt(lo, hi) {} {
+                            let mid := add(lo, shl(5, shr(6, sub(hi, lo))))
+                            switch gt(cand, mload(mid))
+                            case 1 { lo := add(mid, 32) }
+                            default { hi := mid }
                         }
-                        if iszero(dup) {
-                            bloom := or(bloom, bit)
-                            let j := found
-                            for {} gt(j, 0) {} {
-                                let prev := mload(add(0x1000, shl(5, sub(j, 1))))
-                                if iszero(gt(prev, cand)) { break }
-                                mstore(add(0x1000, shl(5, j)), prev)
-                                j := sub(j, 1)
-                            }
-                            mstore(add(0x1000, shl(5, j)), cand)
+                        if iszero(and(lt(lo, end), eq(mload(lo), cand))) {
+                            mcopy(add(lo, 32), lo, sub(end, lo))
+                            mstore(lo, cand)
                             found := add(found, 1)
                         }
                     }
@@ -630,6 +621,7 @@ contract LeanPcs8288VerifierV7 {
                 let activeEnd := add(0x3800, shl(6, numQ))
                 let d := 0
                 for {} and(lt(d, depth), gt(activeEnd, 0x3840)) { d := add(d, 1) } {
+                    mstore(activeEnd, not(0))
                     let outP := 0x3800
                     let p := 0x3800
                     for {} lt(p, activeEnd) {} {
@@ -637,20 +629,16 @@ contract LeanPcs8288VerifierV7 {
                         let h := mload(add(p, 32))
                         let parent := shr(1, idx)
                         let pNext := add(p, 64)
-                        let hasSib := 0
-                        if lt(pNext, activeEnd) {
-                            if eq(shr(1, mload(pNext)), parent) {
-                                hasSib := 1
-                                mstore(0x00, h)
-                                mstore(0x20, mload(add(pNext, 32)))
-                                mstore(outP, parent)
-                                mstore(add(outP, 32), keccak256(0x00, 0x40))
-                                outP := add(outP, 64)
-                                p := add(p, 128)
-                            }
+                        switch eq(shr(1, mload(pNext)), parent)
+                        case 1 {
+                            mstore(0x00, h)
+                            mstore(0x20, mload(add(pNext, 32)))
+                            mstore(outP, parent)
+                            mstore(add(outP, 32), keccak256(0x00, 0x40))
+                            outP := add(outP, 64)
+                            p := add(p, 128)
                         }
-                        if iszero(hasSib) {
-                            if iszero(lt(sibPtr, sibEnd)) { leave }
+                        default {
                             let sib := calldataload(sibPtr)
                             sibPtr := add(sibPtr, 32)
                             switch and(idx, 1)
@@ -674,7 +662,6 @@ contract LeanPcs8288VerifierV7 {
                 let curIdx := mload(0x3800)
                 let curH := mload(0x3820)
                 for {} lt(d, depth) { d := add(d, 1) } {
-                    if iszero(lt(sibPtr, sibEnd)) { leave }
                     let sib := calldataload(sibPtr)
                     sibPtr := add(sibPtr, 32)
                     switch and(curIdx, 1)

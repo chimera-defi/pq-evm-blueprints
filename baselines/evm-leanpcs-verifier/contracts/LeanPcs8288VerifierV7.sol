@@ -569,29 +569,37 @@ contract LeanPcs8288VerifierV7 {
 
             function squeezeIndicesSorted(st, count, mask) -> nextSt {
                 nextSt := st
-                let found := 0
-                for {} lt(found, count) {} {
+                // Fill 64 slots with sentinels above every masked query candidate.
+                mstore(0x1000, not(0))
+                mcopy(0x1020, 0x1000, 32)
+                mcopy(0x1040, 0x1000, 64)
+                mcopy(0x1080, 0x1000, 128)
+                mcopy(0x1100, 0x1000, 256)
+                mcopy(0x1200, 0x1000, 512)
+                mcopy(0x1400, 0x1000, 1024)
+                let end := 0x1000
+                let target := add(0x1000, shl(5, count))
+                for {} lt(end, target) {} {
                     mstore(0x00, nextSt)
                     mstore8(0x20, 0x02)
                     let h := keccak256(0x00, 33)
                     mstore8(0x20, 0x00)
                     nextSt := keccak256(0x00, 33)
-                    for { let slot := 0 } and(lt(slot, 8), lt(found, count)) { slot := add(slot, 1) } {
+                    for { let slot := 0 } and(lt(slot, 8), lt(end, target)) { slot := add(slot, 1) } {
                         let cand := and(h, mask)
                         h := shr(32, h)
-                        let end := add(0x1000, shl(5, found))
+                        // Fixed lower-bound search: advance by 32,16,8,4,2,1 slots.
                         let lo := 0x1000
-                        let hi := end
-                        for {} lt(lo, hi) {} {
-                            let mid := add(lo, shl(5, shr(6, sub(hi, lo))))
-                            switch gt(cand, mload(mid))
-                            case 1 { lo := add(mid, 32) }
-                            default { hi := mid }
-                        }
-                        if iszero(and(lt(lo, end), eq(mload(lo), cand))) {
+                        lo := add(lo, mul(1024, lt(mload(add(lo, 992)), cand)))
+                        lo := add(lo, mul(512, lt(mload(add(lo, 480)), cand)))
+                        lo := add(lo, mul(256, lt(mload(add(lo, 224)), cand)))
+                        lo := add(lo, mul(128, lt(mload(add(lo, 96)), cand)))
+                        lo := add(lo, mul(64, lt(mload(add(lo, 32)), cand)))
+                        lo := add(lo, mul(32, lt(mload(lo), cand)))
+                        if iszero(eq(mload(lo), cand)) {
                             mcopy(add(lo, 32), lo, sub(end, lo))
                             mstore(lo, cand)
-                            found := add(found, 1)
+                            end := add(end, 32)
                         }
                     }
                 }
@@ -1071,8 +1079,7 @@ contract LeanPcs8288VerifierV7 {
                 switch r
                 case 0 {
                     buildBlock3Table(mload(0x440), mload(0x460), mload(0x480), 0x9a00)
-                    for { let q := 0 } lt(q, numQ) { q := add(q, 1) } {
-                        let qOff := shl(5, q)
+                    for { let qOff := 0 } lt(qOff, shl(5, numQ)) { qOff := add(qOff, 32) } {
                         let actOff := add(0x3800, qOff)
                         let qIdx := mload(add(0x1000, qOff))
                         if gt(add(cdPtr, 32), mload(0x7e0)) { fail(0x8288000c) }
@@ -1087,8 +1094,7 @@ contract LeanPcs8288VerifierV7 {
                     }
                 }
                 default {
-                    for { let q := 0 } lt(q, numQ) { q := add(q, 1) } {
-                        let qOff := shl(5, q)
+                    for { let qOff := 0 } lt(qOff, shl(5, numQ)) { qOff := add(qOff, 32) } {
                         let actOff := add(0x3800, qOff)
                         let qIdx := mload(add(0x1000, qOff))
                         if gt(add(cdPtr, 160), mload(0x7e0)) { fail(0x8288000c) }

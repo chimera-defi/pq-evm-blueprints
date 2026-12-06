@@ -59,7 +59,9 @@ export function sample(h) {
   return Array.from({length:5},(_,i)=>(v>>BigInt(50*i)&mask)%P);
 }
 let variant = 'v4';
-export function setVariant(v) { if (!['v4','v7'].includes(v)) throw Error('InvalidVariant'); variant=v; }
+// The variant is set only for the duration of one call (all calls are synchronous), so the v4 exports of this
+// module and the v7 exports of whir-v7.mjs can be used in one process.
+export const withVariant = (v,f) => (...args) => { if (!['v4','v7'].includes(v)) throw Error('InvalidVariant'); const prev=variant; variant=v; try { return f(...args); } finally { variant=prev; } };
 function params(profileId) {
  if (![1,2].includes(profileId)) throw Error('InvalidProfile');
  return {queries:variant==='v7' ? (profileId===1?[21,15,13,10]:[42,30,26,19]) : (profileId===1?[22,16,14,13]:[44,32,28,25]),logDomains:variant==='v7'?[23,22,20,20]:[23,22,20,18],finalVars:6,powBits:Array(4).fill(variant==='v7'?30:24)};

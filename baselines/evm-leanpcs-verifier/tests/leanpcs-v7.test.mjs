@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {prove,replay,foldCoset} from '../src/whir-v7.mjs';
+import {replay as replayV4} from '../src/whir-v4.mjs';
 import {P,FP5_ONE,fp5Add,fp5Sub,fp5Mul,fp5Scale,fp5Equals,fp5FromBase,fpPow,fpInv,bitReverse} from '../src/koalabear5.mjs';
 const vectors=JSON.parse(fs.readFileSync(new URL('../artifacts/vectors-v7.json',import.meta.url)));
 test('all six vectors replay',()=>{ assert.equal(Object.keys(vectors.mca128).length+Object.keys(vectors.johnson128).length,6); for(const name of ['mca128','johnson128']) for(const v of Object.values(vectors[name])) assert.equal(replay(v.profileId,v.depsHash,v.claimCount,v.whirProofHex).accepted,true); });
@@ -17,4 +18,9 @@ test('foldCoset matches an explicit-points fold on a degree-7 polynomial',()=>{
  for(let s=0;s<3;s++){ const nv=[],np=[]; for(let j=0;j<vals.length/2;j++){ const u=vals[2*j],v=vals[2*j+1],sum=fp5Add(u,v),yi=fpInv(pts[2*j]);
    nv.push(fp5Add(sum,fp5Mul(alphas[s],fp5Sub(fp5Scale(fp5Sub(u,v),yi),sum)))); np.push(pts[2*j]*pts[2*j]%P);} vals=nv; pts=np; }
  assert.ok(fp5Equals(got.value,fp5Scale(vals[0],fpInv(8n)))); assert.equal(got.point,pts[0]);
+});
+test('v4 and v7 exports keep their own parameters in one process',()=>{
+ const v4=JSON.parse(fs.readFileSync(new URL('../artifacts/vectors-v4.json',import.meta.url))).mca128['64'], v7=vectors.mca128['64'];
+ const run=(f,v)=>f(v.profileId,v.depsHash,v.claimCount,v.whirProofHex).accepted;
+ assert.deepEqual([run(replayV4,v4),run(replay,v7),run(replayV4,v7),run(replay,v4),run(replayV4,v4)],[true,true,false,false,true]);
 });

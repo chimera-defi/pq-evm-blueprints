@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.37;
 import "../contracts/LeanPcs8288VerifierV6.sol";
-import "../contracts/LeanPcs8288VerifierV7.sol";
 interface VmW {
  function readFile(string calldata) external view returns(string memory);
  function parseJsonBytes(string calldata,string calldata) external pure returns(bytes memory);
@@ -12,7 +11,8 @@ interface VmW {
  function lastCallGas() external view returns(uint64 gasLimit,uint64 gasTotalUsed,uint64 gasMemoryUsed,int64 gasRefunded,uint64 gasRemaining);
 }
 /// Vectors whose committed polynomial is not constant after round 0, so rounds 1..3 folds,
-/// the final polynomial and the final coefficient fold see distinct values.
+/// the final polynomial and the final coefficient fold see distinct values (24-bit v4 protocol).
+/// V7 gets the same coverage from artifacts/vectors-v7.json, whose proofs all use this witness.
 contract WideWitness {
  VmW constant vm=VmW(address(uint160(uint256(keccak256('hevm cheat code')))));
  event log(string);
@@ -27,5 +27,4 @@ contract WideWitness {
   }
  }
  function testV6AcceptsWide() public { run(address(new LeanPcs8288VerifierV6()),'v6'); }
- function testV7AcceptsWide() public { run(address(new LeanPcs8288VerifierV7()),'v7'); }
 }

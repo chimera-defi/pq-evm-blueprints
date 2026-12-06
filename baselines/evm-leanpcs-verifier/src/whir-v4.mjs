@@ -6,7 +6,7 @@ import {performance} from 'node:perf_hooks';
 import {
   P, FP5_ZERO as ZERO, FP5_ONE as ONE, fp5Add as add, fp5Sub as sub,
   fp5Mul as mul, fp5Scale as scale, fp5Equals as eq, fpPow, fpInv,
-  fp5ToBytes20, bytes20ToFp5, bitReverse,
+  fp5ToBytes20, bytes20ToFp5, bitReverse, fp5Pow as pow,
 } from './koalabear5.mjs';
 
 const MASK64 = (1n << 64n) - 1n;
@@ -234,7 +234,7 @@ const helper=fileURLToPath(new URL('./.pow-helper',import.meta.url));
 function native(args) {
   const source=fileURLToPath(new URL('./whir-v4-helper.c',import.meta.url));
   if(!fs.existsSync(helper) || fs.statSync(source).mtimeMs>fs.statSync(helper).mtimeMs) {
-    const cc=spawnSync('cc',['-O3','-fopenmp','-std=c11','-Wall','-Wextra','-o',helper,source],{encoding:'utf8'});
+    const cc=spawnSync('cc',['-O3','-march=native','-fopenmp','-std=c11','-Wall','-Wextra','-o',helper,source],{encoding:'utf8'});
     if(cc.status!==0) throw Error(`cc: ${cc.stderr}`);
   }
   const result=spawnSync(helper,args.map(String),{maxBuffer:80*1024*1024});
@@ -260,6 +260,25 @@ function initialTree(logDomain,a,b) {
     },
   };
 }
+function evalSparse(cs,z) {
+  let value=ZERO;
+  for(const [j,c] of cs) value=add(value,typeof z==='bigint'?scale(c,fpPow(z,BigInt(j))):mul(c,pow(z,BigInt(j))));
+  return value;
+}
+function sparseTree(logDomain,cs,elem) {
+  const depth=logDomain-3,size=2**depth;
+  const tree=native(['stree',logDomain,elem,cs.size,...Array.from(cs,([j,c])=>[j,...c]).flat()]);
+  const w=omega(logDomain),zeta=fpPow(w,BigInt(size));
+  const zs=Array.from({length:8},(_,m)=>fpPow(zeta,BigInt(bitReverse(m,3))));
+  return {
+    root:tree.subarray(32,64),
+    node:(level,index)=>tree.subarray((size/2**level+index)*32,(size/2**level+index+1)*32),
+    leaf:index=>{
+      const x=fpPow(w,BigInt(bitReverse(index,depth)));
+      return Buffer.concat(zs.map(z=>{const v=evalSparse(cs,x*z%P);return elem===1?uint(v[0],4):enc(v);}));
+    },
+  };
+}
 function multiproof(tree,indices,depth) {
   let active=indices.slice().sort((a,b)=>a-b); const sibs=[];
   for(let level=0;level<depth;level++) {
@@ -276,46 +295,71 @@ function multiproof(tree,indices,depth) {
   return Buffer.concat([uint(sibs.length,2),...sibs]);
 }
 
-function proveInternal(profileId,depsHash,claimCount,forged=false) {
-  const started=performance.now(),p=params(profileId);
+function proveInternal(profileId,depsHash,claimCount,forged=false,{wide=variant==='v7'}={}) {
+  const p=params(profileId);
   let {a,b,transcript:t}=statement(profileId,depsHash,claimCount);
   if(forged) a=add(a,ONE);
   const parts=[], put=buf=>{parts.push(buf);};
-  let tree=initialTree(p.logDomains[0],a,b);
+  let polynomial=new Map([[0,a],[1,b]]);
+  if(wide) for(const [i,j] of [2,77,4099,70001,143210,262143].entries()) {
+    const value=1n+BigInt(hex(keccak(Buffer.from('8288-wide'),unhex(depsHash),uint(claimCount,4),uint(i,1))))%(P-1n);
+    polynomial.set(j,[value,0n,0n,0n,0n]);
+  }
+  let tree=wide?sparseTree(p.logDomains[0],polynomial,1):initialTree(p.logDomains[0],a,b);
   put(tree.root); t.absorb(tree.root);
-  const gPub=t.field(),z0=t.field(),y0=add(a,mul(b,z0));
+  const gPub=t.field(),z0=t.field(),y0=evalSparse(polynomial,z0);
   put(enc(y0)); t.absorb(enc(y0)); const g0=t.field();
   // Each weight is amp * product_i(1 + u_i * (z^(2^i) - 1)).
   // Public weight has first factor 1 + u0*(gPub-1), then factors 1-ui.
   const terms=[{amp:ONE,z:gPub,public:true},{amp:g0,z:z0}];
-  let constant=a, first=true, claim=add(add(a,mul(gPub,b)),mul(g0,y0));
+  let claim=add(add(a,mul(gPub,b)),mul(g0,y0));
   function sumcheck() {
-    let w0=ZERO,w1=ZERO;
-    for(const term of terms) {
-      w0=add(w0,term.amp); w1=add(w1,mul(term.amp,sub(term.z,ONE)));
+    const groups=new Map();
+    for(const [j,c] of polynomial) {
+      const m=j>>1;
+      if(!groups.has(m)) groups.set(m,[ZERO,ZERO]);
+      groups.get(m)[j&1]=c;
     }
-    const slope=first?sub(b,a):sub(ZERO,constant);
-    const c0=mul(constant,w0),c1=add(mul(constant,w1),mul(slope,w0)),c2=mul(slope,w1);
+    let c0=ZERO,c1=ZERO,c2=ZERO;
+    const weights=terms.map(t=>({...t,z2:mul(t.z,t.z)}));
+    for(const [m,[f0,f1]] of groups) {
+      const slope=sub(f1,f0); let w0=ZERO,w1=ZERO;
+      for(const term of weights) {
+        const k=term.public?(m===0?ONE:ZERO):pow(term.z2,BigInt(m));
+        const amp=mul(term.amp,k);
+        w0=add(w0,amp); w1=add(w1,mul(amp,sub(term.z,ONE)));
+      }
+      c0=add(c0,mul(f0,w0));
+      c1=add(c1,add(mul(f0,w1),mul(slope,w0)));
+      c2=add(c2,mul(slope,w1));
+    }
     if(!add(add(c0,c0),add(c1,c2)).every((v,i)=>v===claim[i])) throw Error('Internal sumcheck sum mismatch');
     const bytes=Buffer.concat([enc(c0),enc(c1),enc(c2)]); put(bytes); t.absorb(bytes);
     const alpha=t.field();
-    constant=add(constant,mul(alpha,slope));
+    const next=new Map();
+    for(const [m,[f0,f1]] of groups) {
+      const c=add(f0,mul(alpha,sub(f1,f0)));
+      if(!eq(c,ZERO)) next.set(m,c);
+    }
+    polynomial=next;
     for(const term of terms) {
       term.amp=mul(term.amp,add(ONE,mul(alpha,sub(term.z,ONE))));
       term.z=term.public?ZERO:mul(term.z,term.z);
     }
-    first=false;
     claim=add(c0,mul(alpha,add(c1,mul(alpha,c2))));
+    return alpha;
   }
   for(let r=0;r<4;r++) {
-    for(let s=0;s<3;s++) sumcheck();
-    let nextTree,zNext;
+    const alphas=[];
+    for(let s=0;s<3;s++) alphas.push(sumcheck());
+    let nextTree,zNext,yNext;
     if(r<3) {
-      nextTree=constantTree(p.logDomains[r+1]-3,constant);
+      nextTree=wide?sparseTree(p.logDomains[r+1],polynomial,5):constantTree(p.logDomains[r+1]-3,polynomial.get(0)??ZERO);
       put(nextTree.root); t.absorb(nextTree.root);
-      zNext=t.field(); put(enc(constant)); t.absorb(enc(constant));
+      zNext=t.field(); yNext=evalSparse(polynomial,zNext); put(enc(yNext)); t.absorb(enc(yNext));
     } else {
-      const coeffs=Buffer.concat([enc(constant),Buffer.alloc((2**p.finalVars-1)*20)]);
+      if(Array.from(polynomial.keys()).some(j=>j>=2**p.finalVars)) throw Error('Final polynomial degree overflow');
+      const coeffs=Buffer.concat(Array.from({length:2**p.finalVars},(_,j)=>enc(polynomial.get(j)??ZERO)));
       put(coeffs); t.absorb(coeffs);
     }
     const nonce=Buffer.from(native(['pow',t.state.toString('hex'),p.powBits[r]]).toString().trim(),'hex');
@@ -325,12 +369,15 @@ function proveInternal(profileId,depsHash,claimCount,forged=false) {
     put(multiproof(tree,indices,depth));
     if(r<3) {
       const g=t.field(); terms.push({amp:g,z:zNext});
-      claim=add(claim,mul(g,constant)); let gp=mul(g,g);
+      claim=add(claim,mul(g,yNext)); let gp=mul(g,g);
       const w=omega(p.logDomains[r]);
       for(const idx of indices) {
         const point=fpPow(w,BigInt(bitReverse(idx,depth))*8n);
         terms.push({amp:gp,z:[point,0n,0n,0n,0n]});
-        claim=add(claim,mul(gp,constant)); gp=mul(gp,g);
+        const v=evalSparse(polynomial,point),leaf=tree.leaf(idx);
+        const values=Array.from({length:8},(_,i)=>r===0?[BigInt(leaf.readUInt32BE(i*4)),0n,0n,0n,0n]:decode(leaf.subarray(i*20,i*20+20)));
+        if(!eq(v,foldCoset(values,idx,depth,w,alphas).value)) throw Error('Internal coset fold mismatch');
+        claim=add(claim,mul(gp,v)); gp=mul(gp,g);
       }
       tree=nextTree;
     }
@@ -342,7 +389,7 @@ function proveInternal(profileId,depsHash,claimCount,forged=false) {
   return result;
 }
 
-export function prove(profileId,depsHash,claimCount) { return proveInternal(profileId,depsHash,claimCount); }
+export function prove(profileId,depsHash,claimCount,options) { return proveInternal(profileId,depsHash,claimCount,false,options); }
 function layout(v) {
  const b=unhex(v.whirProofHex), q=params(v.profileId).queries, rounds=[]; let pos=52;
  for(let r=0;r<4;r++) { const sums=pos; pos+=180; const next=pos; pos+=r<3?52:1280; const pow=pos; pos+=8; const leaves=pos; pos+=q[r]*(r===0?32:160); const mp=pos; pos+=2+32*b.readUInt16BE(pos); rounds.push({sums,next,pow,leaves,mp}); }

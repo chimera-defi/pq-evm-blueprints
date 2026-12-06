@@ -594,49 +594,37 @@ contract LeanPcs8288VerifierV7 {
                 let sibPtr := add(ptr, 2)
                 let sibEnd := add(sibPtr, shl(5, numSib))
                 if gt(sibEnd, endPtr) { leave }
-                let activeEnd := add(0x3800, shl(6, numQ))
+                let activeEnd := add(0x3800, shl(5, numQ))
                 let d := 0
-                for {} and(lt(d, depth), gt(activeEnd, 0x3840)) { d := add(d, 1) } {
+                for {} and(lt(d, depth), gt(activeEnd, 0x3820)) { d := add(d, 1) } {
                     mstore(activeEnd, not(0))
                     let outP := 0x3800
                     let p := 0x3800
                     for {} lt(p, activeEnd) {} {
                         let idx := mload(p)
-                        let h := mload(add(p, 32))
                         let parent := shr(1, idx)
-                        let pNext := add(p, 64)
-                        switch eq(shr(1, mload(pNext)), parent)
+                        switch eq(shr(1, mload(add(p, 32))), parent)
                         case 1 {
-                            mstore(0x00, h)
-                            mstore(0x20, mload(add(pNext, 32)))
                             mstore(outP, parent)
-                            mstore(add(outP, 32), keccak256(0x00, 0x40))
-                            outP := add(outP, 64)
-                            p := add(p, 128)
+                            mstore(add(outP, 0x800), keccak256(add(p, 0x800), 0x40))
+                            outP := add(outP, 32)
+                            p := add(p, 64)
                         }
                         default {
-                            let sib := calldataload(sibPtr)
+                            let side := shl(5, and(idx, 1))
+                            mstore(side, mload(add(p, 0x800)))
+                            calldatacopy(xor(side, 32), sibPtr, 32)
                             sibPtr := add(sibPtr, 32)
-                            switch and(idx, 1)
-                            case 0 {
-                                mstore(0x00, h)
-                                mstore(0x20, sib)
-                            }
-                            default {
-                                mstore(0x00, sib)
-                                mstore(0x20, h)
-                            }
                             mstore(outP, parent)
-                            mstore(add(outP, 32), keccak256(0x00, 0x40))
-                            outP := add(outP, 64)
-                            p := pNext
+                            mstore(add(outP, 0x800), keccak256(0x00, 0x40))
+                            outP := add(outP, 32)
+                            p := add(p, 32)
                         }
                     }
                     activeEnd := outP
                 }
-                // Single-path register-only loop for remaining top levels!
                 let curIdx := mload(0x3800)
-                let curH := mload(0x3820)
+                let curH := mload(0x4000)
                 for {} lt(d, depth) { d := add(d, 1) } {
                     let sib := calldataload(sibPtr)
                     sibPtr := add(sibPtr, 32)
@@ -652,7 +640,7 @@ contract LeanPcs8288VerifierV7 {
                     curH := keccak256(0x00, 0x40)
                     curIdx := shr(1, curIdx)
                 }
-                if or(iszero(eq(sibPtr, sibEnd)), iszero(eq(activeEnd, 0x3840))) { leave }
+                if or(iszero(eq(sibPtr, sibEnd)), iszero(eq(activeEnd, 0x3820))) { leave }
                 if or(iszero(eq(curIdx, 0)), iszero(eq(curH, root))) { leave }
                 nextPtr := sibEnd
                 good := 1
@@ -995,14 +983,14 @@ contract LeanPcs8288VerifierV7 {
                     buildBlock3Table(mload(0x440), mload(0x460), mload(0x480), 0x9a00)
                     for { let q := 0 } lt(q, numQ) { q := add(q, 1) } {
                         let qOff := shl(5, q)
-                        let actOff := add(0x3800, shl(6, q))
+                        let actOff := add(0x3800, qOff)
                         let qIdx := mload(add(0x1000, qOff))
                         if gt(add(cdPtr, 32), mload(0x7e0)) { fail(0x8288000c) }
                         let w := calldataload(cdPtr)
                         cdPtr := add(cdPtr, 32)
                         mstore(0x00, w)
                         mstore(actOff, qIdx)
-                        mstore(add(actOff, 32), keccak256(0x00, 32))
+                        mstore(add(actOff, 0x800), keccak256(0x00, 32))
                         let fv8, npt := foldCoset3Round0Fp(w, qIdx)
                         mstore(add(0x4c00, qOff), fv8)
                         mstore(add(ptDst, qOff), npt)
@@ -1011,12 +999,12 @@ contract LeanPcs8288VerifierV7 {
                 default {
                     for { let q := 0 } lt(q, numQ) { q := add(q, 1) } {
                         let qOff := shl(5, q)
-                        let actOff := add(0x3800, shl(6, q))
+                        let actOff := add(0x3800, qOff)
                         let qIdx := mload(add(0x1000, qOff))
                         if gt(add(cdPtr, 160), mload(0x7e0)) { fail(0x8288000c) }
                         calldatacopy(0x100, cdPtr, 160)
                         mstore(actOff, qIdx)
-                        mstore(add(actOff, 32), keccak256(0x100, 160))
+                        mstore(add(actOff, 0x800), keccak256(0x100, 160))
                         cdPtr := add(cdPtr, 160)
                         let fv8, npt := foldCoset3Fp5(qIdx, numChunks)
                         mstore(add(0x4c00, qOff), fv8)

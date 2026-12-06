@@ -58,10 +58,10 @@ export function sample(h) {
   const v=BigInt(hex(h)), mask=(1n<<50n)-1n;
   return Array.from({length:5},(_,i)=>(v>>BigInt(50*i)&mask)%P);
 }
-let variant = 'v4';
-// The variant is set only for the duration of one call (all calls are synchronous), so the v4 exports of this
-// module and the v7 exports of whir-v7.mjs can be used in one process.
-export const withVariant = (v,f) => (...args) => { if (!['v4','v7'].includes(v)) throw Error('InvalidVariant'); const prev=variant; variant=v; try { return f(...args); } finally { variant=prev; } };
+// One module instance has one fixed variant: './whir-v4.mjs' is v4 and './whir-v4.mjs?variant=v7' (what
+// whir-v7.mjs imports) is a separate instance with the v7 parameters. Nothing can switch it afterwards.
+const variant = new URL(import.meta.url).searchParams.get('variant') ?? 'v4';
+if (!['v4','v7'].includes(variant)) throw Error('InvalidVariant');
 function params(profileId) {
  if (![1,2].includes(profileId)) throw Error('InvalidProfile');
  return {queries:variant==='v7' ? (profileId===1?[21,15,13,10]:[42,30,26,19]) : (profileId===1?[22,16,14,13]:[44,32,28,25]),logDomains:variant==='v7'?[23,22,20,20]:[23,22,20,18],finalVars:6,powBits:Array(4).fill(variant==='v7'?30:24)};

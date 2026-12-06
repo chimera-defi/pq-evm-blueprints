@@ -544,7 +544,6 @@ contract LeanPcs8288VerifierV7 {
             function squeezeIndicesSorted(st, count, mask) -> nextSt {
                 nextSt := st
                 let found := 0
-                let bloom := 0
                 for {} lt(found, count) {} {
                     mstore(0x00, nextSt)
                     mstore8(0x20, 0x02)
@@ -553,26 +552,18 @@ contract LeanPcs8288VerifierV7 {
                     nextSt := keccak256(0x00, 33)
                     for { let slot := 0 } and(lt(slot, 8), lt(found, count)) { slot := add(slot, 1) } {
                         let cand := and(shr(shl(5, slot), h), mask)
-                        let bit := shl(and(cand, 0xff), 1)
-                        let dup := 0
-                        if and(bloom, bit) {
-                            for { let k := 0 } lt(k, found) { k := add(k, 1) } {
-                                if eq(mload(add(0x1000, shl(5, k))), cand) {
-                                    dup := 1
-                                    break
-                                }
-                            }
+                        let end := add(0x1000, shl(5, found))
+                        let lo := 0x1000
+                        let hi := end
+                        for {} lt(lo, hi) {} {
+                            let mid := add(lo, shl(5, shr(6, sub(hi, lo))))
+                            switch gt(cand, mload(mid))
+                            case 1 { lo := add(mid, 32) }
+                            default { hi := mid }
                         }
-                        if iszero(dup) {
-                            bloom := or(bloom, bit)
-                            let j := found
-                            for {} gt(j, 0) {} {
-                                let prev := mload(add(0x1000, shl(5, sub(j, 1))))
-                                if iszero(gt(prev, cand)) { break }
-                                mstore(add(0x1000, shl(5, j)), prev)
-                                j := sub(j, 1)
-                            }
-                            mstore(add(0x1000, shl(5, j)), cand)
+                        if iszero(and(lt(lo, end), eq(mload(lo), cand))) {
+                            mcopy(add(lo, 32), lo, sub(end, lo))
+                            mstore(lo, cand)
                             found := add(found, 1)
                         }
                     }

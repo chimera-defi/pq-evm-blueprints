@@ -218,12 +218,48 @@ contract LeanPcs8288VerifierV7 {
                     let step := fpPow2Exp(base, shift)
                     let sz := shl(width, 1)
                     let chunkPtr := add(tableMem, shl(9, c))
-                    let wShift := sub(4, width)
                     let cur := 1
-                    for { let k := 0 } lt(k, sz) { k := add(k, 1) } {
-                        let revK := shr(wShift, and(shr(shl(2, k), BITREV4_LUT), 0xf))
-                        mstore(add(chunkPtr, shl(5, revK)), cur)
+                    switch width
+                    case 4 {
+                        mstore(add(chunkPtr, 0), cur)
                         cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 256), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 128), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 384), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 64), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 320), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 192), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 448), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 32), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 288), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 160), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 416), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 96), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 352), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 224), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 480), cur)
+                    }
+                    default {
+                        let wShift := sub(4, width)
+                        for { let k := 0 } lt(k, sz) { k := add(k, 1) } {
+                            let revK := shr(wShift, and(shr(shl(2, k), BITREV4_LUT), 0xf))
+                            mstore(add(chunkPtr, shl(5, revK)), cur)
+                            cur := mulmod(cur, step, P)
+                        }
                     }
                 }
             }
@@ -1036,12 +1072,12 @@ contract LeanPcs8288VerifierV7 {
                     mstore(0x860, st)
                     mstore(add(0x740, shl(5, add(r, 1))), gammaNext)
                     let clm := fp5Add(mload(0x840), fp5Mul(gammaNext, mload(0x880)))
-                    // Fold INV_8 ONCE into gPow so gPow * (8 * foldedVal) == gammaNext^(q+2) * foldedVal!
-                    let gPow := fp5Scale(fp5Mul(gammaNext, gammaNext), INV_8)
-                    for { let q := 0 } lt(q, numQ) { q := add(q, 1) } {
-                        clm := fp5Add(clm, fp5Mul(gPow, mload(add(0x4c00, shl(5, q)))))
-                        gPow := fp5Mul(gPow, gammaNext)
+                    let h := mload(add(0x4c00, shl(5, sub(numQ, 1))))
+                    for { let q := sub(numQ, 1) } gt(q, 0) { } {
+                        q := sub(q, 1)
+                        h := fp5Add(fp5Mul(h, gammaNext), mload(add(0x4c00, shl(5, q))))
                     }
+                    clm := fp5Add(clm, fp5Mul(fp5Scale(fp5Mul(gammaNext, gammaNext), INV_8), h))
                     mstore(0x840, clm)
                     mstore(0x820, mload(0x8a0))
                 }
@@ -1134,11 +1170,12 @@ contract LeanPcs8288VerifierV7 {
                 let q0 := mload(0xaa0)
                 let g1 := mload(0x760)
                 wTotal := fp5Add(wTotal, fp5Mul(g1, evalPowKernel(0x4a0, 15, mload(0x6e0))))
-                let gp1 := fp5Mul(g1, g1)
-                for { let q := 0 } lt(q, q0) { q := add(q, 1) } {
-                    wTotal := fp5Add(wTotal, fp5Mul(gp1, evalPowKernelBlock3(0x9000, 5, mload(add(0x1800, shl(5, q))))))
-                    gp1 := fp5Mul(gp1, g1)
+                let h := evalPowKernelBlock3(0x9000, 5, mload(add(0x1800, shl(5, sub(q0, 1)))))
+                for { let q := sub(q0, 1) } gt(q, 0) { } {
+                    q := sub(q, 1)
+                    h := fp5Add(fp5Mul(h, g1), evalPowKernelBlock3(0x9000, 5, mload(add(0x1800, shl(5, q)))))
                 }
+                wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g1, g1), h))
             }
 
             // Round 1->2 OOD2 + q1 shifts (4 blocks starting at 0x9200)
@@ -1146,11 +1183,12 @@ contract LeanPcs8288VerifierV7 {
                 let q1 := mload(0xac0)
                 let g2 := mload(0x780)
                 wTotal := fp5Add(wTotal, fp5Mul(g2, evalPowKernel(0x500, 12, mload(0x700))))
-                let gp2 := fp5Mul(g2, g2)
-                for { let q := 0 } lt(q, q1) { q := add(q, 1) } {
-                    wTotal := fp5Add(wTotal, fp5Mul(gp2, evalPowKernelBlock3(0x9200, 4, mload(add(0x2000, shl(5, q))))))
-                    gp2 := fp5Mul(gp2, g2)
+                let h := evalPowKernelBlock3(0x9200, 4, mload(add(0x2000, shl(5, sub(q1, 1)))))
+                for { let q := sub(q1, 1) } gt(q, 0) { } {
+                    q := sub(q, 1)
+                    h := fp5Add(fp5Mul(h, g2), evalPowKernelBlock3(0x9200, 4, mload(add(0x2000, shl(5, q)))))
                 }
+                wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g2, g2), h))
             }
 
             // Round 2->3 OOD3 + q2 shifts (3 blocks starting at 0x9400)
@@ -1158,11 +1196,12 @@ contract LeanPcs8288VerifierV7 {
                 let q2 := mload(0xae0)
                 let g3 := mload(0x7a0)
                 wTotal := fp5Add(wTotal, fp5Mul(g3, evalPowKernel(0x560, 9, mload(0x720))))
-                let gp3 := fp5Mul(g3, g3)
-                for { let q := 0 } lt(q, q2) { q := add(q, 1) } {
-                    wTotal := fp5Add(wTotal, fp5Mul(gp3, evalPowKernelBlock3(0x9400, 3, mload(add(0x2800, shl(5, q))))))
-                    gp3 := fp5Mul(gp3, g3)
+                let h := evalPowKernelBlock3(0x9400, 3, mload(add(0x2800, shl(5, sub(q2, 1)))))
+                for { let q := sub(q2, 1) } gt(q, 0) { } {
+                    q := sub(q, 1)
+                    h := fp5Add(fp5Mul(h, g3), evalPowKernelBlock3(0x9400, 3, mload(add(0x2800, shl(5, q)))))
                 }
+                wTotal := fp5Add(wTotal, fp5Mul(fp5Mul(g3, g3), h))
             }
 
             ok := eq(mload(0x840), fp5Mul(mload(0x800), wTotal))

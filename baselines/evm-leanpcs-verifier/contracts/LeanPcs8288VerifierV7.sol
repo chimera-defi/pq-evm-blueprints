@@ -487,11 +487,12 @@ contract LeanPcs8288VerifierV7 {
                 let dy34 := sub(add(mul(or(and(shr(96, diffs), MASK32), shl(128, shr(128, diffs))), yInv), TWO_P_W1), s34)
                 let t := or(mod(and(dy01, MASK128), P), or(shl(51, mod(shr(128, dy01), P)), or(shl(102, mod(dy2, P)), or(shl(153, mod(and(dy34, MASK128), P)), shl(204, mod(shr(128, dy34), P))))))
                 let m := f7Mul(aPtr, t)
-                let r0 := mod(add(and(s01, MASK128), and(m, 0x7ffffffffffff)), P)
-                let r1 := mod(add(shr(128, s01), and(shr(51, m), 0x7ffffffffffff)), P)
-                let r2 := mod(add(s2, and(shr(102, m), 0x7ffffffffffff)), P)
-                let r3 := mod(add(and(s34, MASK128), and(shr(153, m), 0x7ffffffffffff)), P)
-                let r4 := mod(add(shr(128, s34), and(shr(204, m), 0x7ffffffffffff)), P)
+                let r0 := add(and(s01, MASK128), and(m, 0x7ffffffffffff))
+                let r1 := add(shr(128, s01), and(shr(51, m), 0x7ffffffffffff))
+                let r2 := add(s2, and(shr(102, m), 0x7ffffffffffff))
+                let r3 := add(and(s34, MASK128), and(shr(153, m), 0x7ffffffffffff))
+                let r4 := add(shr(128, s34), and(shr(204, m), 0x7ffffffffffff))
+                // Lazy output limbs <= 2^51 - 1 + 2(P - 1); the next stage supplies larger P-multiple offsets.
                 r012 := or(r0, or(shl(85, r1), shl(170, r2)))
                 r34 := or(r3, shl(128, r4))
             }
@@ -655,7 +656,7 @@ contract LeanPcs8288VerifierV7 {
 
             // ZERO-Fp5-mul Round-0 single-word (32 B = 8 uint32s) base-field INTT + 2W8 dot product against 0x9a00!
             function foldCoset3Round0Fp(w, qIdx) -> foldedVal8, nextPt {
-                if or(and(w, SIGN8), and(add(w, BIAS8), SIGN8)) { fail(0x8288000d) }
+                if and(or(w, add(w, BIAS8)), SIGN8) { fail(0x8288000d) }
                 let invX := lookupRadix16(0x6700, qIdx, 5)
                 nextPt := lookupRadix16(0x7100, qIdx, 5)
                 let x0 := shr(224, w)
@@ -717,23 +718,24 @@ contract LeanPcs8288VerifierV7 {
                 let invX2 := mulmod(invX, invX, P)
                 let bad := 0
                 let u := shr(96, mload(0x100))
-                bad := or(bad, or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)))
+                bad := or(bad, or(u, add(u, BIAS5)))
                 let v := shr(96, mload(0x114))
-                bad := or(bad, or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)))
+                bad := or(bad, or(v, add(v, BIAS5)))
                 let f0a, f0b := foldButterfly5To2W(u, v, invX, 0x6400)
                 u := shr(96, mload(0x128))
-                bad := or(bad, or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)))
+                bad := or(bad, or(u, add(u, BIAS5)))
                 v := shr(96, mload(0x13c))
-                bad := or(bad, or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)))
+                bad := or(bad, or(v, add(v, BIAS5)))
                 let f1a, f1b := foldButterfly5To2W(u, v, mul(invX, INV_ZETA8_1), 0x6400)
                 let g0a := 0
                 let g0b := 0
                 {
+                    // Offsets are P multiples: K=2251805133119555, 2K=4503610266239110; every dy limb fits 85 bits.
                     let fc7Y := invX2
                     let s012 := add(f0a, f1a)
                     let s34 := add(f0b, f1b)
-                    let dy012 := sub(add(mul(sub(add(f0a, P_W0), f1a), fc7Y), TWO_P_W0), s012)
-                    let dy34 := sub(add(mul(sub(add(f0b, P_W1), f1b), fc7Y), TWO_P_W1), s34)
+                    let dy012 := sub(add(mul(sub(add(f0a, 0x200004f440810c00000001000027a20408600000000800013d102043), f1a), fc7Y), 0x400009e88102180000000200004f440810c00000001000027a204086), s012)
+                    let dy34 := sub(add(mul(sub(add(f0b, 0x800013d1020430000000000000000000800013d102043), f1b), fc7Y), 0x1000027a2040860000000000000000001000027a204086), s34)
                     let t0 := mod(and(dy012, MASK85), P)
                     let t1 := mod(and(shr(85, dy012), MASK85), P)
                     let t2 := mod(shr(170, dy012), P)
@@ -741,32 +743,33 @@ contract LeanPcs8288VerifierV7 {
                     let t4 := mod(shr(128, dy34), P)
                     let t := or(t0, or(shl(51, t1), or(shl(102, t2), or(shl(153, t3), shl(204, t4)))))
                     let m := f7Mul(0x64a0, t)
-                    let r0 := mod(add(and(s012, MASK85), and(shr(0, m), 0x7ffffffffffff)), P)
-                    let r1 := mod(add(and(shr(85, s012), MASK85), and(shr(51, m), 0x7ffffffffffff)), P)
-                    let r2 := mod(add(shr(170, s012), and(shr(102, m), 0x7ffffffffffff)), P)
-                    let r3 := mod(add(and(s34, MASK128), and(shr(153, m), 0x7ffffffffffff)), P)
-                    let r4 := mod(add(shr(128, s34), and(shr(204, m), 0x7ffffffffffff)), P)
+                    let r0 := add(and(s012, MASK85), and(shr(0, m), 0x7ffffffffffff))
+                    let r1 := add(and(shr(85, s012), MASK85), and(shr(51, m), 0x7ffffffffffff))
+                    let r2 := add(shr(170, s012), and(shr(102, m), 0x7ffffffffffff))
+                    let r3 := add(and(s34, MASK128), and(shr(153, m), 0x7ffffffffffff))
+                    let r4 := add(shr(128, s34), and(shr(204, m), 0x7ffffffffffff))
                     g0a := or(r0, or(shl(85, r1), shl(170, r2)))
                     g0b := or(r3, shl(128, r4))
                 }
                 u := shr(96, mload(0x150))
-                bad := or(bad, or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)))
+                bad := or(bad, or(u, add(u, BIAS5)))
                 v := shr(96, mload(0x164))
-                bad := or(bad, or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)))
+                bad := or(bad, or(v, add(v, BIAS5)))
                 let f2a, f2b := foldButterfly5To2W(u, v, mul(invX, INV_ZETA8_2), 0x6400)
                 u := shr(96, mload(0x178))
-                bad := or(bad, or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)))
+                bad := or(bad, or(u, add(u, BIAS5)))
                 v := shr(96, mload(0x18c))
-                bad := or(bad, or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)))
+                bad := or(bad, or(v, add(v, BIAS5)))
                 let f3a, f3b := foldButterfly5To2W(u, v, mul(invX, INV_ZETA8_3), 0x6400)
                 let g1a := 0
                 let g1b := 0
                 {
+                    // Offsets are P multiples: K=2251805133119555, 2K=4503610266239110; every dy limb fits 85 bits.
                     let fc7Y := mulmod(invX2, INV_ZETA8_1, P)
                     let s012 := add(f2a, f3a)
                     let s34 := add(f2b, f3b)
-                    let dy012 := sub(add(mul(sub(add(f2a, P_W0), f3a), fc7Y), TWO_P_W0), s012)
-                    let dy34 := sub(add(mul(sub(add(f2b, P_W1), f3b), fc7Y), TWO_P_W1), s34)
+                    let dy012 := sub(add(mul(sub(add(f2a, 0x200004f440810c00000001000027a20408600000000800013d102043), f3a), fc7Y), 0x400009e88102180000000200004f440810c00000001000027a204086), s012)
+                    let dy34 := sub(add(mul(sub(add(f2b, 0x800013d1020430000000000000000000800013d102043), f3b), fc7Y), 0x1000027a2040860000000000000000001000027a204086), s34)
                     let t0 := mod(and(dy012, MASK85), P)
                     let t1 := mod(and(shr(85, dy012), MASK85), P)
                     let t2 := mod(shr(170, dy012), P)
@@ -774,21 +777,23 @@ contract LeanPcs8288VerifierV7 {
                     let t4 := mod(shr(128, dy34), P)
                     let t := or(t0, or(shl(51, t1), or(shl(102, t2), or(shl(153, t3), shl(204, t4)))))
                     let m := f7Mul(0x64a0, t)
-                    let r0 := mod(add(and(s012, MASK85), and(shr(0, m), 0x7ffffffffffff)), P)
-                    let r1 := mod(add(and(shr(85, s012), MASK85), and(shr(51, m), 0x7ffffffffffff)), P)
-                    let r2 := mod(add(shr(170, s012), and(shr(102, m), 0x7ffffffffffff)), P)
-                    let r3 := mod(add(and(s34, MASK128), and(shr(153, m), 0x7ffffffffffff)), P)
-                    let r4 := mod(add(shr(128, s34), and(shr(204, m), 0x7ffffffffffff)), P)
+                    let r0 := add(and(s012, MASK85), and(shr(0, m), 0x7ffffffffffff))
+                    let r1 := add(and(shr(85, s012), MASK85), and(shr(51, m), 0x7ffffffffffff))
+                    let r2 := add(shr(170, s012), and(shr(102, m), 0x7ffffffffffff))
+                    let r3 := add(and(s34, MASK128), and(shr(153, m), 0x7ffffffffffff))
+                    let r4 := add(shr(128, s34), and(shr(204, m), 0x7ffffffffffff))
                     g1a := or(r0, or(shl(85, r1), shl(170, r2)))
                     g1b := or(r3, shl(128, r4))
                 }
-                if bad { fail(0x8288000d) }
+                // AND distributes over OR: one sign mask validates all eight leaves.
+                if and(bad, SIGN5) { fail(0x8288000d) }
                 {
+                    // Offsets are P multiples: K=6755409007239366, 2K=13510818014478732; every dy limb fits 85 bits.
                     let fc7Y := mulmod(invX2, invX2, P)
                     let s012 := add(g0a, g1a)
                     let s34 := add(g0b, g1b)
-                    let dy012 := sub(add(mul(sub(add(g0a, P_W0), g1a), fc7Y), TWO_P_W0), s012)
-                    let dy34 := sub(add(mul(sub(add(g0b, P_W1), g1b), fc7Y), TWO_P_W1), s34)
+                    let dy012 := sub(add(mul(sub(add(g0a, 0x600008e8c1831800000003000047460c18c00000001800023a3060c6), g1a), fc7Y), 0xc00011d18306300000000600008e8c1831800000003000047460c18c), s012)
+                    let dy34 := sub(add(mul(sub(add(g0b, 0x1800023a3060c60000000000000000001800023a3060c6), g1b), fc7Y), 0x3000047460c18c0000000000000000003000047460c18c), s34)
                     let t0 := mod(and(dy012, MASK85), P)
                     let t1 := mod(and(shr(85, dy012), MASK85), P)
                     let t2 := mod(shr(170, dy012), P)

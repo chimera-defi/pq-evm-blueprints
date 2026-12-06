@@ -607,7 +607,6 @@ contract LeanPcs8288VerifierV7 {
                             p := add(p, 128)
                         }
                         default {
-                            if iszero(lt(sibPtr, sibEnd)) { leave }
                             let sib := calldataload(sibPtr)
                             sibPtr := add(sibPtr, 32)
                             switch and(idx, 1)
@@ -631,7 +630,6 @@ contract LeanPcs8288VerifierV7 {
                 let curIdx := mload(0x3800)
                 let curH := mload(0x3820)
                 for {} lt(d, depth) { d := add(d, 1) } {
-                    if iszero(lt(sibPtr, sibEnd)) { leave }
                     let sib := calldataload(sibPtr)
                     sibPtr := add(sibPtr, 32)
                     switch and(curIdx, 1)

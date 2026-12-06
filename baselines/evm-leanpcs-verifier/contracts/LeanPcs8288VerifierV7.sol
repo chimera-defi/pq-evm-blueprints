@@ -40,15 +40,13 @@ contract LeanPcs8288VerifierV7 {
     uint256 internal constant MASK128 = 0xffffffffffffffffffffffffffffffff;
     uint256 internal constant BITREV4_LUT = 0xf7b3d591e6a2c480;
 
-    // V4/V5 domain roots: logDomains = [23, 22, 20, 18] -> depths [20, 19, 17, 15]
+    // V7 domain roots: logDomains = [23, 22, 20, 20] -> depths [20, 19, 17, 17]
     uint256 internal constant OMEGA_INV_23 = 1761238261;
     uint256 internal constant OMEGA_INV_22 = 1149154590;
     uint256 internal constant OMEGA_INV_20 = 1640213611;
-    uint256 internal constant OMEGA_INV_18 = 2085064165;
     uint256 internal constant OMEGA_8_23 = 1364057261;
     uint256 internal constant OMEGA_8_22 = 339671193;
     uint256 internal constant OMEGA_8_20 = 373019801;
-    uint256 internal constant OMEGA_8_18 = 1168510561;
     uint256 internal constant INV_8 = 1864368129;
     uint256 internal constant INV_ZETA8_1 = 0x00feffff;
     uint256 internal constant INV_ZETA8_2 = 0x67b1c9b1;
@@ -882,19 +880,19 @@ contract LeanPcs8288VerifierV7 {
                 revert(0x00, 4)
             }
 
-            // ====== Profile Setup (mu0=18, k=3, 4 rounds, finalVars=6, powBits=30, logDomains=[23,22,20,18]) ======
+            // ====== Profile Setup (mu0=18, k=3, 4 rounds, finalVars=6, powBits=30, logDomains=[23,22,20,20]) ======
             switch profileId
             case 1 {
                 mstore(0xaa0, 21)
                 mstore(0xac0, 15)
                 mstore(0xae0, 13)
-                mstore(0xb00, 12)
+                mstore(0xb00, 10)
             }
             default {
-                mstore(0xaa0, 41)
+                mstore(0xaa0, 42)
                 mstore(0xac0, 30)
                 mstore(0xae0, 26)
-                mstore(0xb00, 23)
+                mstore(0xb00, 19)
             }
 
             // ====== Main Verification Entry ======
@@ -1061,10 +1059,10 @@ contract LeanPcs8288VerifierV7 {
                     numChunks := 5
                 }
                 case 3 {
-                    omegaInv := OMEGA_INV_18
-                    omega8 := OMEGA_8_18
-                    depth := 15
-                    numChunks := 4
+                    omegaInv := OMEGA_INV_20
+                    omega8 := OMEGA_8_20
+                    depth := 17
+                    numChunks := 5
                 }
 
                 let ptDst := add(0x1800, shl(11, r))

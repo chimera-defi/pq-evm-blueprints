@@ -62,7 +62,7 @@ let variant = 'v4';
 export function setVariant(v) { if (!['v4','v7'].includes(v)) throw Error('InvalidVariant'); variant=v; }
 function params(profileId) {
  if (![1,2].includes(profileId)) throw Error('InvalidProfile');
- return {queries:variant==='v7' ? (profileId===1?[21,15,13,12]:[41,30,26,23]) : (profileId===1?[22,16,14,13]:[44,32,28,25]),logDomains:[23,22,20,18],finalVars:6,powBits:Array(4).fill(variant==='v7'?30:24)};
+ return {queries:variant==='v7' ? (profileId===1?[21,15,13,10]:[42,30,26,19]) : (profileId===1?[22,16,14,13]:[44,32,28,25]),logDomains:variant==='v7'?[23,22,20,20]:[23,22,20,18],finalVars:6,powBits:Array(4).fill(variant==='v7'?30:24)};
 }
 export function statement(profileId, depsHash, claimCount) {
   if (!Number.isInteger(claimCount)||claimCount<=0||claimCount>0xffffffff ||

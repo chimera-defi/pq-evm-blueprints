@@ -135,3 +135,39 @@ Measured with `forge test --match-contract V6Gas -vv` (`isolate = false`, solc 0
 - II-B (MCA, `<= 3,000,000`, Rung 2): measured `2,235,922` to `2,250,780`, met; `B* = ceil(2,250,780 / 25,000) = 91 <= 120`. Rung 3 (`<= 1,500,000`) is not met.
 - II-C (Johnson, Rung 1 `<= 6,000,000`): measured `3,997,147` to `4,000,245`, met. Rung 2 (`<= 3,000,000`) is not met.
 - Reproduce: `cd baselines/evm-leanpcs-verifier && forge test --match-contract V6Gas -vv`.
+
+---
+
+## 7. Neon `V6_PR122` against `LeanPcs8288VerifierV6` (read 2026-12-06)
+
+The file Neon's handoff names `LeanPcs8288VerifierV6_PR122.sol` (a transcription of its Drive text, not Neon's bytes) differs from section 6 in one place: it squeezes `gPub` from the initial state, before `root0` is absorbed. `gamma0` is already drawn after `yOod0` in both. Section 6 draws `gPub` after `root0` is absorbed, which is the fix asked for by upstream PR 123 (open at the time of reading). Section 6 is therefore kept as the verifier; the transcription is not added to `contracts/`.
+
+Order of the transcript, section 6: `root0` -> `gPub` -> `zOod0` -> absorb `yOod0` -> `gamma0`. Transcription: `gPub` -> `root0` -> `zOod0` -> absorb `yOod0` -> `gamma0`.
+
+### Upstream findings, checked in `contracts/LeanPcs8288VerifierV6.sol`
+
+| Upstream | Finding | Where section 6 handles it |
+| --- | --- | --- |
+| #122 (merged) | `gamma0` drawn before `yOod0` is absorbed | `yOod0` absorbed at L847-L849, `gamma0` squeezed at L853 |
+| #123 (open) | `gPub` drawn before `root0` is absorbed | `gPub` squeezed at L839, after `root0` is absorbed at L834-L836 |
+| #113 (merged) | repeated query index opens the wrong leaf | `squeezeIndicesSorted` skips repeated candidates (L544-L579) |
+| #43 (merged) | toy profile accepted, `root0` unpinned | `profileId` other than 1, 2 reverts `InvalidProfile()` (L148); `root0` in slot `0x828b` (L155), `verify8288BatchCommitted` (L161) |
+| #17 (open) | overlapping query windows | candidates cut at 32-bit strides (`shr(shl(5, slot), h)`, L555), the mask is the tree depth (`cosetMask`, L986), below 32 bits |
+
+### Measured with the transcription (`forge test --match-contract V6Gas -vv`, same toolchain as section 6)
+
+The vectors were regenerated with `src/whir-v4.mjs` changed to the transcription's order (scratch copy; not committed). Runtime `21,082` B. The transcription accepts them and rejects the 16 reject cases with the same codes; section 6's `V4Gas` contract rejects them, as it should.
+
+| Profile | $B$ | Execution Gas | Proof Bytes | Total Glamsterdam Gas |
+| --- | --- | --- | --- | --- |
+| `MCA-128` | `64` | `1,644,869` | `37,648` | `2,250,117` |
+| `MCA-128` | `64 (second depsHash)` | `1,635,613` | `37,392` | `2,236,765` |
+| `MCA-128` | `1` | `1,635,355` | `37,616` | `2,240,091` |
+| `MCA-128` | `256` | `1,642,140` | `37,296` | `2,241,756` |
+| `Johnson-128` | `64` | `2,871,179` | `68,784` | `3,974,603` |
+| `Johnson-128` | `64 (second depsHash)` | `2,882,921` | `68,496` | `3,981,737` |
+
+- The two orders cost the same within the spread between `depsHash` values: section 6 `B = 64` is `2,243,874` (MCA) and `3,997,147` (Johnson), the transcription `2,250,117` and `3,974,603`. Proof size changes with the sampled queries, not with the verifier.
+- Neon's handoff claims `2,218,702` (MCA) and `3,957,424` (Johnson) with vectors of `36,688` B and `67,184` B. Not reproduced: this prover gives `37,296` to `37,648` B and `68,496` to `68,784` B for the same verifier code. The difference is in the proofs, not the contract.
+- Soundness: `node src/soundness.mjs` prints `128.21` (SZ, MCA) and `128.17` (Johnson) total bits for both profiles; the parameters are unchanged by the order.
+- Rung check unchanged from section 6: II-B Rung 2 (`<= 3,000,000`) met; II-C Rung 1 (`<= 6,000,000`) met, Rung 2 (`<= 3,000,000`) not met.

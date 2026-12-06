@@ -218,12 +218,48 @@ contract LeanPcs8288VerifierV7 {
                     let step := fpPow2Exp(base, shift)
                     let sz := shl(width, 1)
                     let chunkPtr := add(tableMem, shl(9, c))
-                    let wShift := sub(4, width)
                     let cur := 1
-                    for { let k := 0 } lt(k, sz) { k := add(k, 1) } {
-                        let revK := shr(wShift, and(shr(shl(2, k), BITREV4_LUT), 0xf))
-                        mstore(add(chunkPtr, shl(5, revK)), cur)
+                    switch width
+                    case 4 {
+                        mstore(add(chunkPtr, 0), cur)
                         cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 256), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 128), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 384), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 64), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 320), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 192), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 448), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 32), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 288), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 160), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 416), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 96), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 352), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 224), cur)
+                        cur := mulmod(cur, step, P)
+                        mstore(add(chunkPtr, 480), cur)
+                    }
+                    default {
+                        let wShift := sub(4, width)
+                        for { let k := 0 } lt(k, sz) { k := add(k, 1) } {
+                            let revK := shr(wShift, and(shr(shl(2, k), BITREV4_LUT), 0xf))
+                            mstore(add(chunkPtr, shl(5, revK)), cur)
+                            cur := mulmod(cur, step, P)
+                        }
                     }
                 }
             }

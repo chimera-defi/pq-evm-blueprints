@@ -2,16 +2,16 @@
 pragma solidity ^0.8.30;
 
 /// @title LeanPcs8288VerifierV7
-/// @notice V7 gas-reduction successor of LeanPcs8288VerifierV6. Baseline commit: a byte-identical copy of V6 logic (accepts artifacts/vectors-v4.json).
-/// @dev Targets Challenge II-B (MCA-128 Rung 2 <= 3.0M) and II-C (Johnson-128 Rung 1 <= 6.0M; Rung 2 <= 3.0M is not met):
-/// 1. Block-3 precomputed W_total kernel (evalPowKernelBlock3): partitions allAlphas[3..17] into 5 shared
-/// 3-variable blocks (6 Fp5 muls/block once -> degree-7 2W8 base-field dot products), cutting W_total
-/// Fp5 multiplications from 1,296 to 396 on Johnson-128 (-69% Fp5 muls, ~460k gas saved).
-/// 2. 2W-native (85-bit + 128-bit) foldButterfly5_2W across all k=3 stages: cuts 5 MULs -> 2 MULs per
-/// butterfly and eliminates all intermediate 32-bit SWAR packing/unpacking.
-/// 3. Zero per-query INV_8 scaling: folds INV_8 once into gammaNext^2 (r=0,1,2) and 8x into finalCoeffs2W (r=3).
-/// 4. Unrolled k=3 Stage 0..2 with compile-time INV_ZETA8 constants (eliminating j=0 mulmod(_,1,P) and 0x240 spills).
-/// 5. Interleaved 64B pointer-strided verifyMultiproofSorted + register-only top-of-tree single-path loop.
+/// @notice Gas-reduced successor of LeanPcs8288VerifierV6 with its own protocol parameters: transcript label
+/// `leanPCS-WHIR-KoalaBear5-v7`, 30-bit grinding per round, logDomains [23,22,20,20], queries MCA [21,15,13,10] and
+/// Johnson [42,30,26,19]. It accepts artifacts/vectors-v7.json and rejects V4/V6 proofs.
+/// @dev Measured gas and the soundness derivation: BENCHMARK-128BIT.md section 8. Against V6:
+/// 1. Fewer queries (6 more grinding bits per round; the last round keeps the 2^20 domain, rate 1/2048).
+/// 2. Fp5 products through a one-word 51-bit-lane multiplier prepared once per fixed factor (f7Prepare, f7Mul,
+/// kb7MulFixed); coset folds stay in the lazy 2W layout with one range check per leaf word.
+/// 3. Horner sums for the gamma combination and the final polynomial (8-coefficient blocks, last block reduced
+/// directly); the 3-variable kernel table needs 4 Fp5 products.
+/// 4. Sorted query indices by fixed-step search into sentinel-filled slots; multiproof layers hashed in place.
 contract LeanPcs8288VerifierV7 {
     uint256 internal constant SLOT_DEPS_HASH = 0x8288;
     uint256 internal constant SLOT_CLAIM_COUNT = 0x8289;
@@ -40,15 +40,13 @@ contract LeanPcs8288VerifierV7 {
     uint256 internal constant MASK128 = 0xffffffffffffffffffffffffffffffff;
     uint256 internal constant BITREV4_LUT = 0xf7b3d591e6a2c480;
 
-    // V4/V5 domain roots: logDomains = [23, 22, 20, 18] -> depths [20, 19, 17, 15]
+    // V7 domain roots: logDomains = [23, 22, 20, 20] -> depths [20, 19, 17, 17]
     uint256 internal constant OMEGA_INV_23 = 1761238261;
     uint256 internal constant OMEGA_INV_22 = 1149154590;
     uint256 internal constant OMEGA_INV_20 = 1640213611;
-    uint256 internal constant OMEGA_INV_18 = 2085064165;
     uint256 internal constant OMEGA_8_23 = 1364057261;
     uint256 internal constant OMEGA_8_22 = 339671193;
     uint256 internal constant OMEGA_8_20 = 373019801;
-    uint256 internal constant OMEGA_8_18 = 1168510561;
     uint256 internal constant INV_8 = 1864368129;
     uint256 internal constant INV_ZETA8_1 = 0x00feffff;
     uint256 internal constant INV_ZETA8_2 = 0x67b1c9b1;
@@ -891,19 +889,19 @@ contract LeanPcs8288VerifierV7 {
                 revert(0x00, 4)
             }
 
-            // ====== Profile Setup (mu0=18, k=3, 4 rounds, finalVars=6, powBits=30, logDomains=[23,22,20,18]) ======
+            // ====== Profile Setup (mu0=18, k=3, 4 rounds, finalVars=6, powBits=30, logDomains=[23,22,20,20]) ======
             switch profileId
             case 1 {
                 mstore(0xaa0, 21)
                 mstore(0xac0, 15)
                 mstore(0xae0, 13)
-                mstore(0xb00, 12)
+                mstore(0xb00, 10)
             }
             default {
-                mstore(0xaa0, 41)
+                mstore(0xaa0, 42)
                 mstore(0xac0, 30)
                 mstore(0xae0, 26)
-                mstore(0xb00, 23)
+                mstore(0xb00, 19)
             }
 
             // ====== Main Verification Entry ======
@@ -1070,10 +1068,10 @@ contract LeanPcs8288VerifierV7 {
                     numChunks := 5
                 }
                 case 3 {
-                    omegaInv := OMEGA_INV_18
-                    omega8 := OMEGA_8_18
-                    depth := 15
-                    numChunks := 4
+                    omegaInv := OMEGA_INV_20
+                    omega8 := OMEGA_8_20
+                    depth := 17
+                    numChunks := 5
                 }
 
                 let ptDst := add(0x1800, shl(11, r))

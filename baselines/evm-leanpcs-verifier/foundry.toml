@@ -1,0 +1,14 @@
+[profile.default]
+src = "contracts"
+test = "test"
+out = "out"
+cache_path = "cache"
+fs_permissions = [{ access = "read", path = "artifacts" }]
+gas_limit = 1000000000
+isolate = false
+memory_limit = 1073741824
+solc = "0.8.37"
+evm_version = "osaka"
+via_ir = true
+optimizer = true
+optimizer_runs = 3000

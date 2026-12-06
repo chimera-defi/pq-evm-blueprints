@@ -187,6 +187,27 @@ export const PROFILES = {
     powBits: 22,
     finalVars: 8,
   },
+  // LeanPcs8288VerifierV4: fold arity 8, four rounds, 24-bit grinding per round.
+  V4_MCA_128: {
+    id: 1,
+    name: 'V4 MCA-128 (mu0=18, k=3, rate 1/32->1/128->1/256->1/512, pow=24)',
+    mu0: 18,
+    kFold: 3,
+    logDomains: [23, 22, 20, 18],
+    queries: [22, 16, 14, 13],
+    powBits: 24,
+    finalVars: 6,
+  },
+  V4_JOHNSON_128: {
+    id: 2,
+    name: 'V4 Johnson-128 (mu0=18, k=3, rate 1/32->1/128->1/256->1/512, pow=24)',
+    mu0: 18,
+    kFold: 3,
+    logDomains: [23, 22, 20, 18],
+    queries: [44, 32, 28, 25],
+    powBits: 24,
+    finalVars: 6,
+  },
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {

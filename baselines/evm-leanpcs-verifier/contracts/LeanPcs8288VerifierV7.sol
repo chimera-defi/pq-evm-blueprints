@@ -597,9 +597,8 @@ contract LeanPcs8288VerifierV7 {
                         let h := mload(add(p, 32))
                         let parent := shr(1, idx)
                         let pNext := add(p, 64)
-                        let hasSib := 0
-                        if eq(shr(1, mload(pNext)), parent) {
-                            hasSib := 1
+                        switch eq(shr(1, mload(pNext)), parent)
+                        case 1 {
                             mstore(0x00, h)
                             mstore(0x20, mload(add(pNext, 32)))
                             mstore(outP, parent)
@@ -607,7 +606,7 @@ contract LeanPcs8288VerifierV7 {
                             outP := add(outP, 64)
                             p := add(p, 128)
                         }
-                        if iszero(hasSib) {
+                        default {
                             if iszero(lt(sibPtr, sibEnd)) { leave }
                             let sib := calldataload(sibPtr)
                             sibPtr := add(sibPtr, 32)

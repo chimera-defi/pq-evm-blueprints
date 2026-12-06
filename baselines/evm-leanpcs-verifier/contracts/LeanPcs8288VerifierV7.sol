@@ -373,13 +373,7 @@ contract LeanPcs8288VerifierV7 {
             }
 
             // Evaluate product of numBlocks consecutive Block-3 tables starting at tableStartMem!
-            function evalPowKernelBlock3(tableStartMem, numBlocks, zBase) -> acc {
-                let z := zBase
-                let a01 := 0
-                let a2 := 0
-                let a34 := 0
-                let endPtr := add(tableStartMem, shl(9, numBlocks))
-                for { let ptr := tableStartMem } lt(ptr, endPtr) { ptr := add(ptr, 512) } {
+            function k7EvalBlock(ptr, z) -> f0, f1, f2, f3, f4, zNext {
                     let z2 := mulmod(z, z, P)
                     let z3 := mulmod(z2, z, P)
                     let z4 := mulmod(z2, z2, P)
@@ -394,18 +388,30 @@ contract LeanPcs8288VerifierV7 {
                         add(add(mul(mload(add(ptr, 480)), z7), mul(mload(add(ptr, 416)), z6)), add(mul(mload(add(ptr, 352)), z5), mul(mload(add(ptr, 288)), z4))),
                         add(add(mul(mload(add(ptr, 224)), z3), mul(mload(add(ptr, 160)), z2)), add(mul(mload(add(ptr, 96)), z), mload(add(ptr, 32))))
                     )
-                    let f0 := mod(and(s0, MASK85), P)
-                    let f1 := mod(and(shr(85, s0), MASK85), P)
-                    let f2 := mod(shr(170, s0), P)
-                    let f3 := mod(and(s1, MASK128), P)
-                    let f4 := mod(shr(128, s1), P)
-                    switch eq(ptr, tableStartMem)
-                    case 1 {
-                        a01 := or(f0, shl(64, f1))
-                        a2 := f2
-                        a34 := or(f3, shl(64, f4))
-                    }
-                    default {
+                    f0 := mod(and(s0, MASK85), P)
+                    f1 := mod(and(shr(85, s0), MASK85), P)
+                    f2 := mod(shr(170, s0), P)
+                    f3 := mod(and(s1, MASK128), P)
+                    f4 := mod(shr(128, s1), P)
+                    zNext := mulmod(z4, z4, P)
+            }
+
+            function evalPowKernelBlock3(tableStartMem, numBlocks, zBase) -> acc {
+                let z := zBase
+                let a01 := 0
+                let a2 := 0
+                let a34 := 0
+                let endPtr := add(tableStartMem, shl(9, numBlocks))
+                if iszero(numBlocks) { leave }
+                {
+                    let f0, f1, f2, f3, f4, nextZ := k7EvalBlock(tableStartMem, z)
+                    a01 := or(f0, shl(64, f1))
+                    a2 := f2
+                    a34 := or(f3, shl(64, f4))
+                    z := nextZ
+                }
+                for { let ptr := add(tableStartMem, 512) } lt(ptr, endPtr) { ptr := add(ptr, 512) } {
+                    let f0, f1, f2, f3, f4, nextZ := k7EvalBlock(ptr, z)
                         let b01 := or(f0, shl(64, f1))
                         let b34 := or(f3, shl(64, f4))
                         let p0 := mul(a01, or(b01, shl(128, f2)))
@@ -427,8 +433,7 @@ contract LeanPcs8288VerifierV7 {
                         let r4 := mod(sub(add(OFF5, c4), c7), P)
                         a01 := or(r0, shl(64, r1))
                         a34 := or(r3, shl(64, r4))
-                    }
-                    z := mulmod(z4, z4, P)
+                    z := nextZ
                 }
                 acc := or(
                     and(a01, MASK32),

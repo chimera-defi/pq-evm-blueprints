@@ -589,6 +589,7 @@ contract LeanPcs8288VerifierV7 {
                 let activeEnd := add(0x3800, shl(6, numQ))
                 let d := 0
                 for {} and(lt(d, depth), gt(activeEnd, 0x3840)) { d := add(d, 1) } {
+                    mstore(activeEnd, not(0))
                     let outP := 0x3800
                     let p := 0x3800
                     for {} lt(p, activeEnd) {} {
@@ -597,16 +598,14 @@ contract LeanPcs8288VerifierV7 {
                         let parent := shr(1, idx)
                         let pNext := add(p, 64)
                         let hasSib := 0
-                        if lt(pNext, activeEnd) {
-                            if eq(shr(1, mload(pNext)), parent) {
-                                hasSib := 1
-                                mstore(0x00, h)
-                                mstore(0x20, mload(add(pNext, 32)))
-                                mstore(outP, parent)
-                                mstore(add(outP, 32), keccak256(0x00, 0x40))
-                                outP := add(outP, 64)
-                                p := add(p, 128)
-                            }
+                        if eq(shr(1, mload(pNext)), parent) {
+                            hasSib := 1
+                            mstore(0x00, h)
+                            mstore(0x20, mload(add(pNext, 32)))
+                            mstore(outP, parent)
+                            mstore(add(outP, 32), keccak256(0x00, 0x40))
+                            outP := add(outP, 64)
+                            p := add(p, 128)
                         }
                         if iszero(hasSib) {
                             if iszero(lt(sibPtr, sibEnd)) { leave }

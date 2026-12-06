@@ -691,28 +691,30 @@ contract LeanPcs8288VerifierV7 {
                 let invX := lookupRadix16(0x6700, qIdx, numChunks)
                 nextPt := lookupRadix16(0x7100, qIdx, numChunks)
                 let invX2 := mulmod(invX, invX, P)
+                let bad := 0
                 let u := shr(96, mload(0x100))
-                if or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)) { fail(0x8288000d) }
+                bad := or(bad, or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)))
                 let v := shr(96, mload(0x114))
-                if or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)) { fail(0x8288000d) }
+                bad := or(bad, or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)))
                 let f0a, f0b := foldButterfly5To2W(u, v, invX, 0x6400)
                 u := shr(96, mload(0x128))
-                if or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)) { fail(0x8288000d) }
+                bad := or(bad, or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)))
                 v := shr(96, mload(0x13c))
-                if or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)) { fail(0x8288000d) }
+                bad := or(bad, or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)))
                 let f1a, f1b := foldButterfly5To2W(u, v, mulmod(invX, INV_ZETA8_1, P), 0x6400)
                 let g0a, g0b := foldButterfly2WTo2W(f0a, f0b, f1a, f1b, invX2, 0x64a0)
                 u := shr(96, mload(0x150))
-                if or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)) { fail(0x8288000d) }
+                bad := or(bad, or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)))
                 v := shr(96, mload(0x164))
-                if or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)) { fail(0x8288000d) }
+                bad := or(bad, or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)))
                 let f2a, f2b := foldButterfly5To2W(u, v, mulmod(invX, INV_ZETA8_2, P), 0x6400)
                 u := shr(96, mload(0x178))
-                if or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)) { fail(0x8288000d) }
+                bad := or(bad, or(and(u, SIGN5), and(add(u, BIAS5), SIGN5)))
                 v := shr(96, mload(0x18c))
-                if or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)) { fail(0x8288000d) }
+                bad := or(bad, or(and(v, SIGN5), and(add(v, BIAS5), SIGN5)))
                 let f3a, f3b := foldButterfly5To2W(u, v, mulmod(invX, INV_ZETA8_3, P), 0x6400)
                 let g1a, g1b := foldButterfly2WTo2W(f2a, f2b, f3a, f3b, mulmod(invX2, INV_ZETA8_1, P), 0x64a0)
+                if bad { fail(0x8288000d) }
                 foldedVal8 := foldButterfly2WToSwar(g0a, g0b, g1a, g1b, mulmod(invX2, invX2, P), 0x6540)
             }
 

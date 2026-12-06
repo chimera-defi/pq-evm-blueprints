@@ -171,3 +171,41 @@ The vectors were regenerated with `src/whir-v4.mjs` changed to the transcription
 - Neon's handoff claims `2,218,702` (MCA) and `3,957,424` (Johnson) with vectors of `36,688` B and `67,184` B. Not reproduced: this prover gives `37,296` to `37,648` B and `68,496` to `68,784` B for the same verifier code. The difference is in the proofs, not the contract.
 - Soundness: `node src/soundness.mjs` prints, for `V4 MCA-128`, SZ `128.21` and MCA `128.17` total bits, and for `V4 Johnson-128`, SZ `128.21`, MCA `128.21` and Johnson `128.17`; the parameters are unchanged by the order.
 - Rung check unchanged from section 6: II-B Rung 2 (`<= 3,000,000`) met; II-C Rung 1 (`<= 6,000,000`) met, Rung 2 (`<= 3,000,000`) not met.
+
+---
+
+## 8. `LeanPcs8288VerifierV7` (30-bit grinding, fewer queries, measured 2026-12-06)
+
+Measured with `forge test --match-contract V7Gas -vv` (`isolate = false`, solc 0.8.37 via-ir, runs 3000, osaka; total = execution gas + 16 gas per ABI calldata byte). Runtime `22,083` B, initcode `22,109` B (limit `24,576`). V7 has its own parameters and transcript label (`leanPCS-WHIR-KoalaBear5-v7`), so it has its own proofs, `artifacts/vectors-v7.json` (prover `src/whir-v7.mjs`); it rejects the proofs of section 5. The suite has six accepted proofs and 16 reject cases, built the same way as section 5; each reject case must return the error code the reference `replay()` gives.
+
+| | Section 5 / 6 (`V4_*`) | V7 (`V7_*`) |
+| --- | --- | --- |
+| Grinding per round | 24 bits | 30 bits |
+| `logDomains` | `[23, 22, 20, 18]` | `[23, 22, 20, 20]` |
+| Queries, `MCA-128` | `[22, 16, 14, 13]` | `[21, 15, 13, 10]` |
+| Queries, `Johnson-128` | `[44, 32, 28, 25]` | `[42, 30, 26, 19]` |
+| `node src/soundness.mjs`, `MCA-128` | SZ `128.21`, MCA `128.17` | SZ `128.13`, MCA `128.08` |
+| `node src/soundness.mjs`, `Johnson-128` | SZ `128.21`, MCA `128.21`, Johnson `128.17` | SZ `128.13`, MCA `128.13`, Johnson `128.07` |
+
+### Profile 1, `MCA-128`
+| Batch $B$ | Execution Gas (REVM) | Proof Bytes | ABI Calldata Bytes | Calldata Gas (16/B) | Total Glamsterdam Gas | Amortized Gas / Claim |
+| --- | --- | --- | --- | --- | --- | --- |
+| `1` | `1,142,782` | `35,440` | `35,620` | `569,920` | `1,712,702` | `1,712,702` |
+| `64` | `1,145,596` | `35,824` | `36,004` | `576,064` | `1,721,660` | `26,901` |
+| `64 (second depsHash)` | `1,141,243` | `35,248` | `35,428` | `566,848` | `1,708,091` | `26,689` |
+| `256` | `1,138,597` | `34,928` | `35,108` | `561,728` | `1,700,325` | `6,642` |
+
+### Profile 2, `Johnson-128`
+| Batch $B$ | Execution Gas (REVM) | Proof Bytes | ABI Calldata Bytes | Calldata Gas (16/B) | Total Glamsterdam Gas | Amortized Gas / Claim |
+| --- | --- | --- | --- | --- | --- | --- |
+| `64` | `1,903,865` | `63,632` | `63,812` | `1,020,992` | `2,924,857` | `45,701` |
+| `64 (second depsHash)` | `1,901,576` | `63,344` | `63,524` | `1,016,384` | `2,917,960` | `45,594` |
+
+- Against V6, worst vector of each profile: MCA `2,250,780` -> `1,721,660` (-23.5%), Johnson `4,000,245` -> `2,924,857` (-26.9%). At `B = 64` (first `depsHash`): MCA `2,243,874` -> `1,721,660`, Johnson `3,997,147` -> `2,924,857`.
+- II-C (Johnson, Rung 2 `<= 3,000,000`): measured `2,917,960` and `2,924,857`, met on both vectors.
+- II-B (MCA): Rung 2 (`<= 3,000,000`) met, `B* = ceil(1,721,660 / 25,000) = 69 <= 120`. Rung 3 (`<= 1,500,000`) is not met: measured `1,700,325` to `1,721,660`.
+- Where it comes from: with the section 5 parameters and proofs, the code changes up to commit `b0706c0` measured `1,847,593` (MCA worst) and `3,204,606` (Johnson worst); the parameters and one more kernel pass give the rest. Calldata is `1,020,992` of the Johnson total and is mostly Merkle siblings.
+- Soundness is re-derived with `node src/soundness.mjs` (profiles `V7_MCA_128`, `V7_JOHNSON_128`); every query count is the smallest that keeps its total at or above 128.0 in that model except Johnson round 0, where 41 gives `128.01` and 42 is kept. The model is the one of section 1: grinding bits are added to each round's query term, and the Johnson profile uses the same fold term as the MCA profile. The last round keeps the `2^20` domain (rate `1/2048`), which is why it needs fewer queries.
+- Prover cost of the 30-bit grinding: `22` to `143` s per proof on 12 threads of a shared host (4-way AVX2 Keccak in `src/whir-v4-helper.c`, lowest nonce, about 47M hashes/s), against `9` to `16` s for section 5 on 4 threads.
+- Test vectors: the section 5 proofs commit `a + b*X`, which is constant after the first fold, so rounds 1 to 3 see equal values in every coset and a verifier with a wrong butterfly passes them. All V7 proofs commit a polynomial with 8 non-zero coefficients. `artifacts/vectors-v4-wide.json` holds two such proofs for the section 5 parameters; V6 accepts them (`test/WideWitness.t.sol`). `test/IndexSqueeze.t.sol` checks the query-index squeeze against a plain reference on 2,520 cases with 22,373 repeated candidates, a branch no proof vector reaches.
+- Reproduce: `cd baselines/evm-leanpcs-verifier && node src/soundness.mjs && forge test -vv` (11 tests); vectors: `OMP_NUM_THREADS=12 node src/whir-v7.mjs --suite`.

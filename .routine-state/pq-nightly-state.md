@@ -8,3 +8,15 @@ attempt_counters: none
 run started 2026-12-06T02:37:16Z
 run finished 2026-12-06T02:37:16Z
 run started 2026-12-07T02:34:36Z
+
+## 2026-12-07T02:35:53Z update
+last_upstream_research_sha: cb0da8d85d90c3046c6de567f94b889e301d4ca0
+last_upstream_main_sha: ac780403a2f0ab10934b9eeff24bc1e72cc19bda
+fork_prs: none open (#1-#4 closed)
+merged_upstream_ours: #94 #112 #120 #125
+branches: w3d-hybrid-sunset-bytecode-checks (needs rebase, 36 behind)
+known_failures:
+- gh: token invalid, upstream API 403
+- forge unavailable: foundryup download 403 via proxy
+attempt_counters: foundryup 1
+run finished 2026-12-07T02:35:53Z

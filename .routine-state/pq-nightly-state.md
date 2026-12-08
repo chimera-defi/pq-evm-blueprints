@@ -21,3 +21,14 @@ known_failures:
 attempt_counters: foundryup 1
 run finished 2026-12-07T02:35:53Z
 run started 2026-12-08T02:34Z
+
+## 2026-12-08T02:35Z update
+last_upstream_research_sha: 9f55063ea60aaef489d582564f83e7a6aef38c37
+last_upstream_main_sha: d1a411d488c353c6d56508380853547fb68abfa3
+fork_prs: unknown (gh unusable); no nightly/* branch
+branches: w3d-hybrid-sunset-bytecode-checks (needs rebase, 136 behind)
+known_failures:
+- gh: token invalid
+- forge unavailable: foundryup download 403 via proxy
+attempt_counters: foundryup 2
+run finished 2026-12-08T02:35Z

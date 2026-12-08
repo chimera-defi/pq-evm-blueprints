@@ -20,3 +20,4 @@ known_failures:
 - forge unavailable: foundryup download 403 via proxy
 attempt_counters: foundryup 1
 run finished 2026-12-07T02:35:53Z
+run started 2026-12-08T02:34Z
